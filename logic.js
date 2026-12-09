@@ -1,0 +1,245 @@
+/* Lógica sin pantalla: fechas, menú, compra, regla, entrenos. */
+var L = (function () {
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function ds(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function pd(s) { var a = s.split("-"); return new Date(+a[0], +a[1] - 1, +a[2], 12); }
+  function add(s, n) { var d = pd(s); d.setDate(d.getDate() + n); return ds(d); }
+  function diff(a, b) { return Math.round((pd(b) - pd(a)) / 86400000); }
+  function wday(s) { return (pd(s).getDay() + 6) % 7; }
+  function wstart(s) { return add(s, -wday(s)); }
+  function today() { return ds(new Date()); }
+  var DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+  var DCORTO = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+  var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  function fmt(s) { var d = pd(s); return DCORTO[wday(s)] + " " + d.getDate() + " " + MESES[d.getMonth()].slice(0, 3); }
+  function fmtLargo(s) { var d = pd(s); return DIAS[wday(s)] + " " + d.getDate() + " de " + MESES[d.getMonth()]; }
+  function hm(h) { var a = String(h || "0:00").split(":"); return (+a[0]) * 60 + (+a[1] || 0); }
+  function hstr(m) { m = ((m % 1440) + 1440) % 1440; return Math.floor(m / 60) + ":" + pad(m % 60); }
+
+  function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+  var RX = {}; RECETAS.forEach(function (r) { RX[r.id] = r; });
+
+  function macros(r, mult) {
+    mult = mult || 1; var t = { kcal: 0, P: 0, H: 0, G: 0 };
+    r.i.forEach(function (it) {
+      var g = ING[it[0]]; if (!g) return; var f = g[1] === "ud" ? it[1] : it[1] / 100;
+      t.kcal += g[2] * f; t.P += g[3] * f; t.H += g[4] * f; t.G += g[5] * f;
+    });
+    for (var k in t) t[k] = Math.round(t[k] * mult);
+    return t;
+  }
+
+  function qtyTxt(key, q) {
+    var g = ING[key]; if (!g) return String(q);
+    if (g[1] === "ud") { var n = Math.round(q * 10) / 10; if (key === "limon") n = Math.ceil(q); return (n % 1 ? String(n).replace(".", ",") : n) + (n === 1 ? " unidad" : " unidades"); }
+    if (g[1] === "ml") { if (q >= 1000) return (Math.round(q / 100) / 10 + "").replace(".", ",") + " L"; return Math.round(q / 10) * 10 + " ml"; }
+    if (q >= 1000) return (Math.round(q / 100) / 10 + "").replace(".", ",") + " kg";
+    return Math.max(5, Math.round(q / 5) * 5) + " g";
+  }
+  function compraTxt(key, q) {
+    var g = ING[key];
+    if (g[1] === "g" && g[9]) { var n = Math.max(1, Math.ceil(q / g[9] - 0.15)); return n + " (unos " + qtyTxt(key, q) + ")"; }
+    if (g[1] === "ud") return String(Math.ceil(q - 0.01));
+    if (g[1] === "g" && q >= 1000) return qtyTxt(key, q);
+    if (g[1] === "g") return Math.ceil(q / 10) * 10 + " g";
+    return qtyTxt(key, q);
+  }
+
+  /* ---------- MENÚ ---------- */
+  function tipoDia(date, ctx) {
+    if (ctx.partidos && ctx.partidos[date]) return "partido";
+    var w = wday(date); return w === 1 || w === 3 ? "flag" : w >= 5 ? "descanso" : "gym";
+  }
+  function genWeek(ws, ctx) {
+    ctx = ctx || {}; var no = {}, fav = {}; (ctx.no || []).forEach(function (x) { no[x] = 1; }); (ctx.fav || []).forEach(function (x) { fav[x] = 1; });
+    var r = rng(hash("lucia-" + ws)); var used = {}; var count = {};
+    function pool(cat, filt) { return RECETAS.filter(function (x) { return x.cat === cat && !no[x.id] && (!filt || filt(x)); }); }
+    function pick(cat, filt, avoid) {
+      var c = pool(cat, filt); if (!c.length) c = RECETAS.filter(function (x) { return x.cat === cat; });
+      c = c.filter(function (x) { return !x.max || (count[x.id] || 0) < x.max; });
+      var fresh = c.filter(function (x) { return !used[x.id] && x.id !== avoid; }); if (!fresh.length) fresh = c.filter(function (x) { return x.id !== avoid; }); if (!fresh.length) fresh = c;
+      var tot = 0; fresh.forEach(function (x) { tot += fav[x.id] ? 3 : 1; });
+      var v = r() * tot, ch = fresh[0];
+      for (var i = 0; i < fresh.length; i++) { v -= fav[fresh[i].id] ? 3 : 1; if (v <= 0) { ch = fresh[i]; break; } }
+      used[ch.id] = 1; count[ch.id] = (count[ch.id] || 0) + 1; return ch.id;
+    }
+    var b1 = pick("comida", function (x) { return x.batch; });
+    var b2 = pick("comida", function (x) { return x.batch && x.id !== b1; }, b1);
+    var crema = no["cf-crema"] ? null : "cf-crema";
+    var run = ctx.runHora || "16:30";
+    var dias = [];
+    for (var d = 0; d < 7; d++) {
+      var date = add(ws, d), tipo = tipoDia(date, ctx), S = [];
+      var flip = ctx.flip && ctx.flip[date];
+      var slot = function (k, hora, cat, rid, extra) { var o = { k: k, hora: hora, cat: cat, rid: rid || (cat ? pick(cat) : null) }; for (var e in extra || {}) o[e] = extra[e]; S.push(o); };
+      var info = function (txt, hora, tono) { S.push({ info: txt, hora: hora, tono: tono }); };
+      if (tipo === "gym") {
+        slot("desayuno", "7:30", "desayuno", pick("desayuno", function (x) { return !x.finde && x.t <= 8; }), { rapido: true });
+        slot("bocata", "10:30", "bocata");
+        slot("comida", "14:00", "comida", d === 0 ? b1 : d === 2 ? b2 : pick("comida", function (x) { return !x.batch; }));
+        info("Carrera", run, "run");
+        slot("merienda", hm(run) < hm("17:00") ? "17:00" : "17:15", "merienda");
+        info("Gimnasio · día " + (ctx.diaGym && ctx.diaGym[date] || "A o B"), "18:00", "gym");
+        slot("cena", "21:00", "cena");
+      } else if (tipo === "flag") {
+        slot("desayuno", "7:30", "desayuno", pick("desayuno", function (x) { return !x.finde && x.t <= 8; }), { rapido: true });
+        slot("bocata", "10:30", "bocata");
+        slot("comida", "14:00", "comida", d === 1 ? b2 : b1, { nota: "Día de flag: sírvete bien de hidratos." });
+        info("Carrera (o descansa: el flag ya es cardio)", run, "run");
+        slot("merienda", "17:00", "preflag", null, { nota: "No te la saltes: durante el flag solo puedes beber agua." });
+        info("Flag", "19:00-21:00", "flag");
+        slot("postflag", "21:15", "postflag");
+        slot("cena", "23:00", "cenaflag", d === 1 && crema ? crema : pick("cenaflag", function (x) { return x.id !== "cf-crema"; }), { nota: "Cena ligera: te acuestas a las 23:30." });
+      } else if (tipo === "partido") {
+        var H = (ctx.partidos[date] && ctx.partidos[date].hora) || "10:00", h = hm(H);
+        if (h < hm("13:00")) {
+          slot("desayuno", hstr(h - 180), "partido", "p-desayuno", { nota: "3 horas antes del partido." });
+          info("Partido · calienta 20-25 min antes", H, "partido");
+          slot("mochila", hstr(h), "partido", "p-mochila");
+          slot("comida", "15:00", "partido", "p-recupera", { nota: "Comida de recuperación." });
+          slot("merienda", "18:30", "merienda", null, { opcional: true });
+          slot("cena", "22:00", "cena");
+        } else {
+          slot("desayuno", "11:00", "desayuno");
+          slot("comida", hstr(h - 180), "partido", "p-comida", { nota: "3 horas antes del partido." });
+          info("Partido · calienta 20-25 min antes", H, "partido");
+          slot("mochila", hstr(h), "partido", "p-mochila");
+          slot("cena", "22:00", "partido", "p-recupera", { nota: "Cena de recuperación." });
+        }
+      } else {
+        slot("desayuno", "11:00", "desayuno", pick("desayuno", function (x) { return x.finde; }), { nota: "Finde: hoy sí da tiempo a un desayuno de los elaborados." });
+        if (flip) slot("comida", "15:00", "cenaflag", null, { nota: "Hoy la comida es la ligera, porque cenas fuera." });
+        else slot("comida", "15:00", null, null, { libre: true });
+        slot("merienda", "18:30", "merienda", null, { opcional: true });
+        if (flip) slot("cena", "22:00", null, null, { libre: true });
+        else slot("cena", "22:00", "light");
+      }
+      if (d === 6) info("Esta tarde toca cocinar para la semana que viene", "18:30", "batch");
+      var cambios = ctx.cambios || {};
+      S.forEach(function (s) {
+        if (!s.k) return; var key = date + "|" + s.k;
+        if (cambios[key] && RX[cambios[key]]) { s.rid = cambios[key]; s.cambiado = true; }
+        if (s.cat && s.cat !== "partido") {
+          var alts = pool(s.cat, s.rapido ? function (x) { return !x.finde && x.t <= 8; } : null).map(function (x) { return x.id; }).filter(function (id) { return id !== s.rid; });
+          var rr = rng(hash(key)); alts.sort(function () { return rr() - 0.5; });
+          s.alts = alts.slice(0, 3);
+        }
+      });
+      dias.push({ date: date, tipo: tipo, slots: S, flip: !!flip });
+    }
+    var bc = {};
+    dias.slice(0, 5).forEach(function (dd) { dd.slots.forEach(function (s) { if (s.rid && RX[s.rid] && RX[s.rid].batch) bc[s.rid] = (bc[s.rid] || 0) + 1; }); });
+    var batch = Object.keys(bc).map(function (id) { return { rid: id, n: bc[id] }; });
+    return { ws: ws, dias: dias, batch: batch };
+  }
+
+  /* ---------- COMPRA ---------- */
+  function compra(week) {
+    var tot = {};
+    week.dias.forEach(function (d) { d.slots.forEach(function (s) {
+      if (!s.rid || s.libre) return; var r = RX[s.rid]; if (!r) return;
+      r.i.forEach(function (it) { tot[it[0]] = (tot[it[0]] || 0) + it[1]; });
+    }); });
+    var items = Object.keys(tot).map(function (k) { var g = ING[k]; return { key: k, q: tot[k], txt: compraTxt(k, tot[k]), nombre: g[0], cat: g[6], aho: g[7], mer: g[8] }; });
+    var orden = {}; CATS_COMPRA.forEach(function (c, i) { orden[c[0]] = i; });
+    items.sort(function (a, b) { return orden[a.cat] - orden[b.cat] || a.nombre.localeCompare(b.nombre, "es"); });
+    return items;
+  }
+  function whatsapp(items, tengo, falta, ws) {
+    var lines = ["Compra Ahorramás · semana del " + fmt(ws)];
+    items.forEach(function (it) {
+      var have = it.cat === "despensa" ? !falta[it.key] : !!tengo[it.key];
+      if (!have) lines.push("- " + it.nombre + ": " + it.txt);
+    });
+    return lines.join("\n");
+  }
+
+  /* ---------- REGLA ---------- */
+  function regla(entries, hoy) {
+    hoy = hoy || today();
+    var dates = Object.keys(entries).filter(function (d) { return entries[d] && entries[d].tipo; }).sort();
+    function build(dur) {
+      var eps = [], cur = null;
+      dates.forEach(function (d) {
+        var t = entries[d].tipo;
+        if (cur) {
+          var end = cur.fin ? add(cur.fin, -1) : (cur.last > add(cur.start, dur - 1) ? cur.last : add(cur.start, dur - 1));
+          if (t === "fin" && !cur.fin && diff(cur.start, d) >= 1 && diff(end, d) <= 3) { cur.fin = d; return; }
+          if ((t === "sangrado" || t === "perdidas") && diff(end, d) <= 2 && !cur.fin) { if (d > cur.last) cur.last = d; return; }
+          if ((t === "sangrado" || t === "perdidas") && cur.fin && diff(cur.fin, d) <= 1 && diff(cur.fin, d) >= 0) { cur.fin = null; cur.last = d; return; }
+        }
+        if (t === "sangrado") { cur = { start: d, last: d, fin: null }; eps.push(cur); }
+      });
+      eps.forEach(function (e) {
+        e.end = e.fin ? add(e.fin, -1) : (e.last > add(e.start, dur - 1) ? e.last : add(e.start, dur - 1));
+        e.len = diff(e.start, e.end) + 1; e.sabida = !!e.fin || e.last > add(e.start, dur - 1) || diff(e.end, hoy) > 0;
+      });
+      return eps;
+    }
+    var eps = build(5);
+    var lens = eps.filter(function (e) { return e.fin || e.last !== e.start; }).map(function (e) { return e.fin ? diff(e.start, e.fin) : diff(e.start, e.last) + 1; });
+    var dur = lens.length ? Math.round(lens.reduce(function (a, b) { return a + b; }, 0) / lens.length) : 5;
+    dur = Math.max(3, Math.min(8, dur));
+    eps = build(dur);
+    var ciclos = [];
+    for (var i = 1; i < eps.length; i++) { var c = diff(eps[i - 1].start, eps[i].start); if (c >= 15 && c <= 60) ciclos.push(c); }
+    var ciclo = ciclos.length ? Math.round(ciclos.reduce(function (a, b) { return a + b; }, 0) / ciclos.length) : 28;
+    var sd = 0; if (ciclos.length > 1) { var m = ciclos.reduce(function (a, b) { return a + b; }, 0) / ciclos.length; sd = Math.sqrt(ciclos.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / ciclos.length); }
+    var margen = Math.max(2, Math.round(sd));
+    var dia = {};
+    eps.forEach(function (e) { for (var d = e.start; d <= e.end; d = add(d, 1)) { var x = entries[d]; dia[d] = x && x.tipo === "perdidas" ? "perd" : x && x.tipo === "sangrado" ? "reg" : "auto"; } });
+    dates.forEach(function (d) { if (!dia[d] && entries[d].tipo === "perdidas") dia[d] = "perd"; });
+    var next = null, last = eps[eps.length - 1];
+    if (last) {
+      var ns = add(last.start, ciclo); while (ns <= last.end) ns = add(ns, ciclo);
+      next = { start: ns, min: add(ns, -margen), max: add(ns, margen) };
+      for (var k = 0; k < 3; k++) { var s0 = add(ns, ciclo * k); for (var j = 0; j < dur; j++) { var dd = add(s0, j); if (!dia[dd] && dd > last.end) dia[dd] = "pred"; } }
+    }
+    var activa = last && hoy >= last.start && hoy <= last.end && !last.fin ? last : null;
+    return { eps: eps, dur: dur, ciclo: ciclo, ciclosN: ciclos.length, margen: margen, next: next, dia: dia, activa: activa };
+  }
+  function fase(R, date) {
+    if (!R) return ""; var st = R.dia[date];
+    if (st === "reg" || st === "auto") return "regla";
+    if (R.next && diff(date, R.next.start) >= 0 && diff(date, R.next.start) <= 7) return "premenstrual";
+    for (var i = 0; i < R.eps.length; i++) { var dd = diff(date, R.eps[i].start); if (dd >= 1 && dd <= 7) return "premenstrual"; }
+    return "";
+  }
+
+  /* ---------- ENTRENOS ---------- */
+  function ordenE(a, b) { return (a.fecha + (a.hora || "")) < (b.fecha + (b.hora || "")) ? 1 : -1; }
+  function gyms(list) { return list.filter(function (e) { return e.tipo === "gym"; }).sort(ordenE); }
+  function nextDia(list) { var g = gyms(list); return g.length && g[0].dia === "A" ? "B" : "A"; }
+  function lastSets(list, exId, exceptId) {
+    var g = gyms(list);
+    for (var i = 0; i < g.length; i++) { if (g[i]._id === exceptId) continue; var ex = (g[i].ej || []).filter(function (x) { return x.id === exId; })[0]; if (ex && ex.series && ex.series.length) return { fecha: g[i].fecha, series: ex.series }; }
+    return null;
+  }
+  function pista(ex, last) {
+    if (!last) return "Primera vez: empieza con " + (ex.u === "kg" ? ex.ini + " kg" : ex.u === "s" ? ex.ini + " s" : "la goma más ancha") + ".";
+    var ok = last.series.length >= ex.s && last.series.every(function (s) { return (+s.reps || 0) >= ex.rmax; });
+    if (!ok) return "Mantén lo de la última vez hasta que salgan todas en " + ex.rmax + ".";
+    if (ex.u === "kg") { var kg = Math.max.apply(null, last.series.map(function (s) { return +s.kg || 0; })); return "La última vez hiciste todas en lo alto: sube a " + (Math.round((kg + ex.inc) * 10) / 10 + "").replace(".", ",") + " kg."; }
+    if (ex.u === "s") return "Súbelo a " + (ex.rmax + ex.inc) + " s.";
+    return "Prueba con una goma más fina o una repetición más.";
+  }
+  function runHora(list) {
+    var h = list.filter(function (e) { return e.tipo === "carrera" && e.hora; }).map(function (e) { return hm(e.hora); }).sort(function (a, b) { return a - b; });
+    if (!h.length) return "16:30"; return hstr(Math.round(h[Math.floor(h.length / 2)] / 5) * 5);
+  }
+  function ritmo(min, km) { if (!min || !km) return ""; var s = Math.round(min * 60 / km); return Math.floor(s / 60) + ":" + pad(s % 60) + " min/km"; }
+  function horasSueno(a, b) { if (!a || !b) return 0; var m = hm(b) - hm(a); if (m <= 0) m += 1440; return Math.round(m / 6) / 10; }
+  function hace4(medidas, date) {
+    var best = null; medidas.forEach(function (m) { var d = diff(m.fecha, date); if (d >= 21 && d <= 35 && (!best || Math.abs(d - 28) < Math.abs(diff(best.fecha, date) - 28))) best = m; });
+    return best;
+  }
+  function vasosObjetivo(tipo) { return 8 + (tipo === "gym" || tipo === "flag" ? 2 : 0) + (tipo === "partido" ? 3 : 0); }
+
+  return { pad: pad, ds: ds, pd: pd, add: add, diff: diff, wday: wday, wstart: wstart, today: today, fmt: fmt, fmtLargo: fmtLargo, hm: hm, hstr: hstr,
+    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, macros: macros, qtyTxt: qtyTxt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp,
+    regla: regla, fase: fase, gyms: gyms, nextDia: nextDia, lastSets: lastSets, pista: pista, runHora: runHora, ritmo: ritmo, horasSueno: horasSueno, hace4: hace4,
+    vasosObjetivo: vasosObjetivo, ordenE: ordenE };
+})();
+if (typeof module !== "undefined") module.exports = L;

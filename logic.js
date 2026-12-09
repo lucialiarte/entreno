@@ -21,6 +21,32 @@ var L = (function () {
 
   var RX = {}; RECETAS.forEach(function (r) { RX[r.id] = r; });
 
+  /* Pan en la comida: 40 g de pan de barra (una ración normal), sin pasarse de lo que toca.
+     Si el plato va justo de calorías, el pan sustituye a parte de su hidrato. */
+  var PAN_G = 40, PAN_KCAL = 104;
+  var CAMBIO_HIDRATO = [["pasta", 30], ["arroz", 30], ["nnoquis", 60], ["patata", 130], ["boniato", 120]];
+  var LIMITE = { comida: 700, cena: 620 };
+  function panVar(id) {
+    var r = RX[id]; if (!r || r.base || !LIMITE[r.cat]) return null;
+    var vid = id + "~pan"; if (RX[vid]) return vid;
+    if (r.i.some(function (it) { return /^(pan|panb|tortilla|pita|lasana)$/.test(it[0]); })) return null;
+    var ni = r.i.map(function (it) { return [it[0], it[1]]; }), quita = null;
+    if (macros(r).kcal + PAN_KCAL > LIMITE[r.cat]) {
+      for (var c = 0; c < CAMBIO_HIDRATO.length && !quita; c++) {
+        for (var j = 0; j < ni.length; j++) if (ni[j][0] === CAMBIO_HIDRATO[c][0] && ni[j][1] - CAMBIO_HIDRATO[c][1] >= ni[j][1] / 2) { ni[j][1] -= CAMBIO_HIDRATO[c][1]; quita = [ni[j][0], CAMBIO_HIDRATO[c][1]]; break; }
+      }
+      if (!quita) return null;
+    }
+    ni.push(["pan", PAN_G]);
+    var v = {}; for (var k in r) v[k] = r[k];
+    v.id = vid; v.base = id; v.conPan = true; v.i = ni;
+    v.p = r.p.concat([["Acompáñalo con 40 g de pan de barra: un trozo de unos 10 cm.", "sin fuego", 0]]);
+    v.nota = (quita ? "Hoy con pan: lleva " + quita[1] + " g menos de " + ING[quita[0]][0].toLowerCase() + " que la receta normal, para que el pan te quepa en lo que toca." : "Hoy con pan: un trozo de 40 g, que cabe en lo que toca.") + (r.nota ? " " + r.nota : "");
+    RX[vid] = v; return vid;
+  }
+  function panDe(id) { var r = RX[id]; if (!r) return 0; var t = 0; r.i.forEach(function (it) { if (it[0] === "pan") t += it[1]; }); return t; }
+  var GRUPO_MAX = { graso: 2 };
+
   function macros(r, mult) {
     mult = mult || 1; var t = { kcal: 0, P: 0, H: 0, G: 0 };
     r.i.forEach(function (it) {
@@ -52,21 +78,34 @@ var L = (function () {
     if (ctx.partidos && ctx.partidos[date]) return "partido";
     var w = wday(date); return w === 1 || w === 3 ? "flag" : w >= 5 ? "descanso" : "gym";
   }
+  var ANCLA = "2026-12-07", MEMO = {};
+  function semanaPrevia(ws, ctx) {
+    var key = ws + "|" + (ctx.no || []).join(",") + "|" + (ctx.fav || []).join(",") + "|" + JSON.stringify(ctx.partidos || {});
+    if (!MEMO[key]) MEMO[key] = genWeek(ws, { fav: ctx.fav, no: ctx.no, partidos: ctx.partidos, diaGym: {}, cambios: {}, flip: {}, runHora: ctx.runHora });
+    return MEMO[key];
+  }
   function genWeek(ws, ctx) {
     ctx = ctx || {}; var no = {}, fav = {}; (ctx.no || []).forEach(function (x) { no[x] = 1; }); (ctx.fav || []).forEach(function (x) { fav[x] = 1; });
-    var r = rng(hash("lucia-" + ws)); var used = {}; var count = {};
+    var r = rng(hash("lucia-" + ws)); var used = {}; var count = {}, gcount = {}, prev = {}, pw = null;
+    /* para no repetir: evita lo que salió en las dos semanas anteriores (las mismas que viste) */
+    if (ws > ANCLA) { pw = semanaPrevia(add(ws, -7), ctx); pw.usados.concat(pw.usadosAntes).forEach(function (id) { prev[id] = 1; }); }
     function pool(cat, filt) { return RECETAS.filter(function (x) { return x.cat === cat && !no[x.id] && (!filt || filt(x)); }); }
     function pick(cat, filt, avoid) {
       var c = pool(cat, filt); if (!c.length) c = RECETAS.filter(function (x) { return x.cat === cat; });
-      c = c.filter(function (x) { return !x.max || (count[x.id] || 0) < x.max; });
-      var fresh = c.filter(function (x) { return !used[x.id] && x.id !== avoid; }); if (!fresh.length) fresh = c.filter(function (x) { return x.id !== avoid; }); if (!fresh.length) fresh = c;
+      c = c.filter(function (x) { return (!x.max || (count[x.id] || 0) < x.max) && (!x.grupo || (gcount[x.grupo] || 0) < GRUPO_MAX[x.grupo]); });
+      var fresh = c.filter(function (x) { return !used[x.id] && !prev[x.id] && x.id !== avoid; });
+      if (!fresh.length) fresh = c.filter(function (x) { return !used[x.id] && x.id !== avoid; });
+      if (!fresh.length) fresh = c.filter(function (x) { return x.id !== avoid; }); if (!fresh.length) fresh = c;
       var tot = 0; fresh.forEach(function (x) { tot += fav[x.id] ? 3 : 1; });
       var v = r() * tot, ch = fresh[0];
       for (var i = 0; i < fresh.length; i++) { v -= fav[fresh[i].id] ? 3 : 1; if (v <= 0) { ch = fresh[i]; break; } }
-      used[ch.id] = 1; count[ch.id] = (count[ch.id] || 0) + 1; return ch.id;
+      used[ch.id] = 1; count[ch.id] = (count[ch.id] || 0) + 1; if (ch.grupo) gcount[ch.grupo] = (gcount[ch.grupo] || 0) + 1; return ch.id;
     }
     var b1 = pick("comida", function (x) { return x.batch; });
-    var b2 = pick("comida", function (x) { return x.batch && x.id !== b1; }, b1);
+    var b2 = pick("comida", function (x) { return x.batch && x.id !== b1 && (!x.fam || x.fam !== RX[b1].fam); }, b1);
+    /* lunes b1, martes b2, miércoles algo rápido del día, jueves b1, viernes b2 (estos dos, del congelador) */
+    var PLAN_COMIDA = [b1, b2, null, b1, b2];
+    var comidaDia = function (d) { return d < 5 && PLAN_COMIDA[d] ? PLAN_COMIDA[d] : pick("comida", function (x) { return !x.batch; }); };
     var crema = no["cf-crema"] ? null : "cf-crema";
     var run = ctx.runHora || "16:30";
     var dias = [];
@@ -78,7 +117,7 @@ var L = (function () {
       if (tipo === "gym") {
         slot("desayuno", "7:30", "desayuno", pick("desayuno", function (x) { return !x.finde && x.t <= 8; }), { rapido: true });
         slot("bocata", "10:30", "bocata");
-        slot("comida", "14:00", "comida", d === 0 ? b1 : d === 2 ? b2 : pick("comida", function (x) { return !x.batch; }));
+        slot("comida", "14:00", "comida", comidaDia(d));
         info("Carrera", run, "run");
         slot("merienda", hm(run) < hm("17:00") ? "17:00" : "17:15", "merienda");
         info("Gimnasio · día " + (ctx.diaGym && ctx.diaGym[date] || "A o B"), "18:00", "gym");
@@ -86,10 +125,10 @@ var L = (function () {
       } else if (tipo === "flag") {
         slot("desayuno", "7:30", "desayuno", pick("desayuno", function (x) { return !x.finde && x.t <= 8; }), { rapido: true });
         slot("bocata", "10:30", "bocata");
-        slot("comida", "14:00", "comida", d === 1 ? b2 : b1, { nota: "Día de flag: sírvete bien de hidratos." });
+        slot("comida", "14:00", "comida", comidaDia(d), { nota: "Día de flag: sírvete bien de hidratos." });
         info("Carrera (o descansa: el flag ya es cardio)", run, "run");
         slot("merienda", "17:00", "preflag", null, { nota: "No te la saltes: durante el flag solo puedes beber agua." });
-        info("Flag", "19:00-21:00", "flag");
+        info("Flag, hasta las 21:00", "19:00", "flag");
         slot("postflag", "21:15", "postflag");
         slot("cena", "23:00", "cenaflag", d === 1 && crema ? crema : pick("cenaflag", function (x) { return x.id !== "cf-crema"; }), { nota: "Cena ligera: te acuestas a las 23:30." });
       } else if (tipo === "partido") {
@@ -127,12 +166,18 @@ var L = (function () {
           s.alts = alts.slice(0, 3);
         }
       });
+      var panDia = 0; S.forEach(function (s) { if (s.rid && (s.k === "desayuno" || s.k === "bocata")) panDia += panDe(s.rid); });
+      S.forEach(function (s) {
+        if (!s.rid || s.cat === "partido" || s.libre) return;
+        if (s.k === "comida" || (s.k === "cena" && s.cat === "cena" && panDia < 100)) { var v = panVar(s.rid); if (v) s.rid = v; }
+      });
       dias.push({ date: date, tipo: tipo, slots: S, flip: !!flip });
     }
     var bc = {};
     dias.slice(0, 5).forEach(function (dd) { dd.slots.forEach(function (s) { if (s.rid && RX[s.rid] && RX[s.rid].batch) bc[s.rid] = (bc[s.rid] || 0) + 1; }); });
     var batch = Object.keys(bc).map(function (id) { return { rid: id, n: bc[id] }; });
-    return { ws: ws, dias: dias, batch: batch };
+    var usados = {}; dias.forEach(function (dd) { dd.slots.forEach(function (s) { if (s.rid && RX[s.rid] && !s.cambiado) usados[RX[s.rid].base || s.rid] = 1; }); });
+    return { ws: ws, dias: dias, batch: batch, usados: Object.keys(usados), usadosAntes: pw ? pw.usados : [] };
   }
 
   /* ---------- COMPRA ---------- */
@@ -238,7 +283,7 @@ var L = (function () {
   function vasosObjetivo(tipo) { return 8 + (tipo === "gym" || tipo === "flag" ? 2 : 0) + (tipo === "partido" ? 3 : 0); }
 
   return { pad: pad, ds: ds, pd: pd, add: add, diff: diff, wday: wday, wstart: wstart, today: today, fmt: fmt, fmtLargo: fmtLargo, hm: hm, hstr: hstr,
-    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, macros: macros, qtyTxt: qtyTxt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp,
+    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, panVar: panVar, macros: macros, qtyTxt: qtyTxt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp,
     regla: regla, fase: fase, gyms: gyms, nextDia: nextDia, lastSets: lastSets, pista: pista, runHora: runHora, ritmo: ritmo, horasSueno: horasSueno, hace4: hace4,
     vasosObjetivo: vasosObjetivo, ordenE: ordenE };
 })();

@@ -239,7 +239,7 @@ V.menu = () => {
   const dom = L.add(ws, -1);
   let h = chipsSemanas(S.wk, "wk");
   h += `<div class="batch"><h2>${dom < hoy ? "Lo cocinado el domingo " + L.pd(dom).getDate() : "Para cocinar el domingo " + L.pd(dom).getDate()}</h2><p style="margin:6px 0 0">${dom < hoy ? "Es lo que deja resueltas las comidas de esta semana:" : "Déjalo hecho en hora y media y tienes resueltas las comidas de entre semana:"}</p><ol>${w.batch.map(b => `<li><button class="lk" data-a="rec" data-id="${b.rid}">${esc(L.RX[b.rid].n)}</button>: ${b.n} ${b.n === 1 ? "ración" : "raciones"}</li>`).join("")}</ol>
-    <p class="small" style="margin:10px 0 0;opacity:.92">Orden: primero lo que va al horno, mientras lo de la olla y al final la sartén. Lo de lunes a miércoles, a la nevera; lo del jueves, al congelador, y lo pasas a la nevera el miércoles por la noche. Ya está en la lista de la compra de esta semana.</p></div>`;
+    <p class="small" style="margin:10px 0 0;opacity:.92">Orden: primero lo que va al horno, mientras lo de la olla y al final la sartén. Lo del lunes y el martes, a la nevera; lo del jueves y el viernes, al congelador, y lo pasas a la nevera la noche antes. El miércoles toca algo rápido del día. Ya está en la lista de la compra de esta semana.</p></div>`;
   w.dias.forEach(d => {
     const t = TIPON[d.tipo]; let kcal = 0;
     d.slots.forEach(s => { if (s.rid && !s.libre && !s.opcional) kcal += L.macros(L.RX[s.rid]).kcal; });
@@ -248,7 +248,7 @@ V.menu = () => {
       if (s.info) { h += `<div class="slot info tone-${s.tono}"><span class="h">${esc(s.hora)}</span><div><span class="nm">${esc(s.info)}</span>${s.tono === "batch" && S.wk < 2 ? ` · <button class="lk" style="border:0;background:none;color:var(--menu);font-weight:600;text-decoration:underline;padding:0" data-a="wk" data-i="${S.wk + 1}">ver qué cocinar</button>` : ""}</div></div>`; return; }
       if (s.libre) { h += `<div class="slot info"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}</span><div class="nm">Libre con cabeza</div></div></div><div class="libre">Antes, dos vasos de agua y algo de ensalada. Come lo que te apetezca hasta quedarte bien, sin repetir tres veces ni un postre gigante.</div>`; return; }
       const r = L.RX[s.rid], m = L.macros(r);
-      h += `<button class="slot" data-a="slotRec" data-date="${d.date}" data-k="${s.k}"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}${s.opcional ? " · si tienes hambre" : ""}${s.cambiado ? " · cambiada" : ""}</span><div class="nm">${esc(r.n)}</div>${s.nota ? `<div class="mut tiny">${esc(s.nota)}</div>` : ""}</div><span class="k">${m.kcal} kcal<br>${m.P} g P</span></button>`;
+      h += `<button class="slot" data-a="slotRec" data-date="${d.date}" data-k="${s.k}"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}${s.opcional ? " · si tienes hambre" : ""}${s.cambiado ? " · cambiada" : ""}${r.conPan ? " · con pan" : ""}</span><div class="nm">${esc(r.n)}</div>${s.nota ? `<div class="mut tiny">${esc(s.nota)}</div>` : ""}</div><span class="k">${m.kcal} kcal<br>${m.P} g P</span></button>`;
     });
     if (d.tipo === "descanso") h += `<button class="btn ghost sm" style="margin-top:8px" data-a="flip" data-date="${d.date}">${d.flip ? "Volver a: comida libre y cena light" : "Hoy ceno fuera: la libre pasa a la cena"}</button>`;
     h += `</div></details>`;
@@ -262,14 +262,14 @@ function abrirReceta(id, ctx) {
 }
 function recetaHTML() {
   const { id, ctx, mult } = S.rec, r = L.RX[id], m = L.macros(r);
-  const fav = S.prefs.fav.includes(id), no = S.prefs.no.includes(id);
+  const bid = r.base || id, fav = S.prefs.fav.includes(bid), no = S.prefs.no.includes(bid);
   const fz = f => { const c = /fuerte/.test(f) ? "fuerte" : /medio/.test(f) ? "medio" : /bajo/.test(f) ? "bajo" : /horno/.test(f) ? "horno" : /micro/.test(f) ? "micro" : ""; return f && f !== "sin fuego" ? `<span class="fuego ${c}">${esc(f)}</span>` : ""; };
   const qt = (k, q) => k === "limon" ? (q < 0.3 ? "unas gotas" : q <= 0.5 ? "medio" : Math.ceil(q) + "") : L.qtyTxt(k, q);
   let h = `<div class="rec-fig">${plato(r, 300)}</div>
     <div class="row mut small"><span>${esc(CAT_NOMBRE[r.cat] || "")}</span>${r.t ? `<span>· ${r.t} min</span>` : ""}${r.batch ? "<span>· se puede dejar hecho el domingo</span>" : ""}</div>
     <div class="mac"><div><b>${m.kcal}</b><span>kcal</span></div><div><b>${m.P} g</b><span>proteína</span></div><div><b>${m.H} g</b><span>hidratos</span></div><div><b>${m.G} g</b><span>grasa</span></div></div>
     <p class="mut tiny" style="margin:0">Por ración, aproximado.</p>
-    <div class="row" style="margin:12px 0"><button class="btn ${fav ? "" : "ghost"} sm" data-a="fav" data-id="${id}">${fav ? "♥ Me encanta" : "♡ Me encanta"}</button><button class="btn ${no ? "" : "ghost"} sm" data-a="nogusta" data-id="${id}">${no ? "No me gusta (no saldrá)" : "No me gusta"}</button></div>
+    <div class="row" style="margin:12px 0"><button class="btn ${fav ? "" : "ghost"} sm" data-a="fav" data-id="${bid}">${fav ? "♥ Me encanta" : "♡ Me encanta"}</button><button class="btn ${no ? "" : "ghost"} sm" data-a="nogusta" data-id="${bid}">${no ? "No me gusta (no saldrá)" : "No me gusta"}</button></div>
     <div class="card"><div class="row" style="justify-content:space-between"><h3>Ingredientes</h3></div>
     <div class="chips" aria-label="Raciones">${[1, 2, 3, 4, 6].map(n => `<button class="chip${n === mult ? " on" : ""}" data-a="mult" data-v="${n}">${n} ${n === 1 ? "ración" : "raciones"}</button>`).join("")}</div>
     <ul class="ing">${r.i.map(it => `<li><span>${esc(ING[it[0]][0])}</span><b>${esc(qt(it[0], it[1] * mult))}</b></li>`).join("")}<li><span class="mut">Sal, especias, ajo y vinagre</span><b class="mut">al gusto</b></li></ul></div>

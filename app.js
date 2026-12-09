@@ -275,12 +275,25 @@ function recetaHTML() {
     <ul class="ing">${r.i.map(it => `<li><span>${esc(ING[it[0]][0])}</span><b>${esc(qt(it[0], it[1] * mult))}</b></li>`).join("")}<li><span class="mut">Sal, especias, ajo y vinagre</span><b class="mut">al gusto</b></li></ul></div>
     <div class="card"><h3>Paso a paso</h3><ol class="steps">${r.p.map(p => `<li><div>${fz(p[1])}${p[2] ? `<span class="mut tiny">${num(p[2])} min</span>` : ""}<div>${esc(p[0])}</div></div></li>`).join("")}</ol>${r.nota ? `<p class="pista">${esc(r.nota)}</p>` : ""}</div>`;
   if (ctx) {
-    h += `<div class="card"><h3>¿Hoy no te apetece?</h3><p class="mut small" style="margin:0 0 6px">Cámbiala por una de estas para ese día:</p>${(ctx.alts || []).map(a => { const ra = L.RX[a], ma = L.macros(ra); return `<div class="item"><div class="grow"><b>${esc(ra.n)}</b><div class="mut small">${ma.kcal} kcal · ${ma.P} g proteína</div></div><button class="btn ghost sm" data-a="verAlt" data-id="${a}">Ver</button><button class="btn sm" data-a="swap" data-id="${a}">Cambiar</button></div>`; }).join("")}
+    h += `<div class="card"><h3>¿Hoy no te apetece?</h3>${ctx.preview ? `<button class="btn wide" style="margin:4px 0 12px" data-a="swap" data-id="${esc(r.base || id)}">Cambiar por esta</button><p class="mut small" style="margin:0 0 6px">O por una de estas:</p>` : `<p class="mut small" style="margin:0 0 6px">Cámbiala por una de estas para ese día:</p>`}${(ctx.alts || []).map(a => { const ra = L.RX[a], ma = L.macros(ra); return `<div class="item"><div class="grow"><b>${esc(ra.n)}</b><div class="mut small">${ma.kcal} kcal · ${ma.P} g proteína</div></div><button class="btn ghost sm" data-a="verAlt" data-id="${a}">Ver</button><button class="btn sm" data-a="swap" data-id="${a}">Cambiar</button></div>`; }).join("")}
+      <button class="btn ghost wide" style="margin-top:10px" data-a="otraRec">${S.rec.todas ? "Ocultar las demás recetas" : "Elegir cualquier otra receta"}</button>
+      ${S.rec.todas ? `<p class="mut small" style="margin:10px 0 6px">Por ejemplo, si tu padre ha hecho otra cosa. Busca por nombre o ingrediente, o mira por tipo.</p>
+      <input type="search" id="swQ" placeholder="Busca: paella, lentejas, pollo…" value="${esc(S.rec.q || "")}" aria-label="Buscar receta para cambiar">
+      <div class="chips" style="margin-top:10px">${Object.keys(CAT_NOMBRE).filter(c => c !== "fav").sort((x, y) => (y === swCat()) - (x === swCat())).map(c => `<button class="chip${swCat() === c ? " on" : ""}" data-a="swCat" data-v="${c}">${esc(CAT_NOMBRE[c])}</button>`).join("")}</div>
+      <div id="swList">${listaSwap()}</div>` : ""}
       ${ctx.cambiado ? `<button class="btn ghost wide" style="margin-top:10px" data-a="unswap">Volver a la receta del menú</button>` : ""}</div>`;
   }
   return h;
 }
 
+function swCat() { const r = L.RX[S.rec.id]; return S.rec.swCat || (r && r.cat) || "comida"; }
+function listaSwap() {
+  const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const q = norm((S.rec.q || "").trim()), cur = L.RX[S.rec.id], curB = cur ? (cur.base || cur.id) : "", orig = S.rec.ctx && S.rec.ctx.orig ? (L.RX[S.rec.ctx.orig].base || S.rec.ctx.orig) : "";
+  const rs = RECETAS.filter(r => r.id !== curB && r.id !== orig && (q ? (norm(r.n).includes(q) || r.i.some(it => norm(ING[it[0]][0]).includes(q))) : r.cat === swCat()));
+  if (!rs.length) return `<p class="mut">No hay ninguna receta con eso. Prueba con otra palabra.</p>`;
+  return rs.map(r => { const m = L.macros(r); return `<div class="item"><div class="grow"><b>${esc(r.n)}</b><div class="mut small">${q ? esc(CAT_NOMBRE[r.cat] || "") + " · " : ""}${m.kcal} kcal · ${m.P} g proteína</div></div><button class="btn ghost sm" data-a="verAlt" data-id="${r.id}">Ver</button><button class="btn sm" data-a="swap" data-id="${r.id}">Cambiar</button></div>`; }).join("");
+}
 V.recetas = () => {
   const cats = Object.keys(CAT_NOMBRE);
   return `<input type="search" id="recQ" placeholder="Busca un plato o un ingrediente" value="${esc(S.recQ)}" aria-label="Buscar receta">
@@ -638,6 +651,8 @@ const A = {
   wk: t => { S.wk = +t.dataset.i; render(); window.scrollTo(0, 0); },
   cw: t => { S.cw = +t.dataset.i; render(); },
   recCat: t => { S.recCat = t.dataset.v; render(); },
+  otraRec: () => { S.rec.todas = !S.rec.todas; refreshSheet(); },
+  swCat: t => { S.rec.swCat = t.dataset.v; S.rec.q = ""; const l = $("#swList"); if (l) { l.innerHTML = listaSwap(); const qi = $("#swQ"); if (qi) qi.value = ""; document.querySelectorAll('[data-a="swCat"]').forEach(b => b.classList.toggle("on", b.dataset.v === t.dataset.v)); } },
   copiar: () => { const tx = $("#copyBox").value; const ok = () => toast("Lista copiada"); try { navigator.clipboard.writeText(tx).then(ok, () => { $("#copyBox").hidden = false; $("#copyBox").select(); }); } catch (e) { $("#copyBox").hidden = false; $("#copyBox").select(); } },
   vaso: t => aguaSet(+t.dataset.i + 1 === aguaHoy() ? +t.dataset.i : +t.dataset.i + 1),
   vasoMas: t => aguaSet(Math.max(0, aguaHoy() + (+t.dataset.v))),
@@ -678,6 +693,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => {
   const t = e.target;
   if (t.id === "recQ") { S.recQ = t.value; $("#recList").innerHTML = listaRecetas(); return; }
+  if (t.id === "swQ") { S.rec.q = t.value; $("#swList").innerHTML = listaSwap(); return; }
   if (t.dataset.g && S.G) { S.G[t.dataset.g] = t.value; return; }
   if (t.dataset.ex && S.G) { const s = S.G.ej[t.dataset.ex][+t.dataset.i]; if (s) s[t.dataset.f] = t.value; return; }
   if (t.dataset.fe && S.fE) { S.fE[t.dataset.fe] = t.value; if (S.fE.tipo === "carrera" && $("#eR")) $("#eR").textContent = S.fE.min && S.fE.km ? "Ritmo: " + L.ritmo(+S.fE.min, +S.fE.km) : "El ritmo se calcula solo."; return; }

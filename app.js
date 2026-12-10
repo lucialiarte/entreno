@@ -246,7 +246,7 @@ V.menu = () => {
     h += `<details class="day"${d.date === hoy || (S.wk > 0 && d.date === ws) ? " open" : ""}><summary><h3>${esc(cap(L.fmt(d.date)))}</h3><span class="pill" style="background:${t[1]}">${t[0]}</span><span class="mut tiny">${kcal ? "≈" + kcal + " kcal" : ""}</span></summary><div class="body">`;
     d.slots.forEach(s => {
       if (s.info) { h += `<div class="slot info tone-${s.tono}"><span class="h">${esc(s.hora)}</span><div><span class="nm">${esc(s.info)}</span>${s.tono === "batch" && S.wk < 2 ? ` · <button class="lk" style="border:0;background:none;color:var(--menu);font-weight:600;text-decoration:underline;padding:0" data-a="wk" data-i="${S.wk + 1}">ver qué cocinar</button>` : ""}</div></div>`; return; }
-      if (s.libre) { h += `<div class="slot info"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}</span><div class="nm">Libre con cabeza</div></div></div><div class="libre">Antes, dos vasos de agua y algo de ensalada. Come lo que te apetezca hasta quedarte bien, sin repetir tres veces ni un postre gigante.</div>`; return; }
+      if (s.libre) { h += `<div class="slot info"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}</span><div class="nm">Libre con cabeza</div></div></div><div class="libre">Antes, dos vasos de agua y algo de ensalada. Come lo que te apetezca hasta quedarte bien, sin repetir tres veces ni un postre gigante.${s.k === "comida" ? `<div style="margin-top:8px"><button class="btn ghost sm" data-a="rec" data-id="a-aperitivo">¿Hay aperitivo? Mira lo que suma ›</button></div>` : ""}</div>`; return; }
       const r = L.RX[s.rid], m = L.macros(r);
       h += `<button class="slot" data-a="slotRec" data-date="${d.date}" data-k="${s.k}"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}${s.opcional ? " · si tienes hambre" : ""}${s.cambiado ? " · cambiada" : ""}${r.conPan ? " · con pan" : ""}</span><div class="nm">${esc(r.n)}</div>${s.nota ? `<div class="mut tiny">${esc(s.nota)}</div>` : ""}</div><span class="k">${m.kcal} kcal<br>${m.P} g P</span></button>`;
     });
@@ -260,7 +260,25 @@ function abrirReceta(id, ctx) {
   S.rec = { id, ctx: ctx || null, mult: 1 };
   openSheet(L.RX[id].n, "var(--recetas)", recetaHTML);
 }
+function aperitivoHTML() {
+  const r = L.RX[S.rec.id];
+  if (!S.rec.ap) S.rec.ap = r.i.map(it => it[0]);
+  const sel = S.rec.ap, kc = it => L.macros({ i: [[it[0], it[1]]] }).kcal;
+  let tot = 0; r.ap.forEach(it => { if (sel.includes(it[0])) tot += kc(it); });
+  const grupos = [];
+  r.ap.forEach(it => { let g = grupos.filter(x => x.n === it[3])[0]; if (!g) { g = { n: it[3], its: [] }; grupos.push(g); } g.its.push(it); });
+  let h = `<div class="rec-fig">${plato(r, 300)}</div>
+    <div class="row mut small"><span>${esc(CAT_NOMBRE[r.cat] || "")}</span><span>· va dentro de la comida libre</span></div>
+    <div class="mac" style="grid-template-columns:1fr"><div><b>${tot} kcal</b><span>en total con lo que has marcado</span></div></div>
+    <p class="mut tiny" style="margin:0">Toca cada cosa para quitarla o ponerla: el total se suma solo.</p>`;
+  grupos.forEach(g => {
+    h += `<div class="card"><h3>${esc(g.n)}</h3>${g.its.map(it => { const on = sel.includes(it[0]); return `<button class="item" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:inherit;font:inherit" data-a="apTog" data-v="${it[0]}" aria-pressed="${on}"><span style="font-size:22px;width:28px;flex:none;text-align:center">${on ? "☑" : "☐"}</span><div class="grow"><b>${esc(ING[it[0]][0])}</b><div class="mut small">${esc(it[2])}</div></div><b>${kc(it)} kcal</b></button>`; }).join("")}</div>`;
+  });
+  h += `<div class="card"><h3>Con cabeza</h3><ol class="steps">${r.p.map(p => `<li><div><div>${esc(p[0])}</div></div></li>`).join("")}</ol>${r.nota ? `<p class="pista">${esc(r.nota)}</p>` : ""}</div>`;
+  return h;
+}
 function recetaHTML() {
+  if (L.RX[S.rec.id].ap) return aperitivoHTML();
   const { id, ctx, mult } = S.rec, r = L.RX[id], m = L.macros(r);
   const bid = r.base || id, fav = S.prefs.fav.includes(bid), no = S.prefs.no.includes(bid);
   const fz = f => { const c = /fuerte/.test(f) ? "fuerte" : /medio/.test(f) ? "medio" : /bajo/.test(f) ? "bajo" : /horno/.test(f) ? "horno" : /micro/.test(f) ? "micro" : ""; return f && f !== "sin fuego" ? `<span class="fuego ${c}">${esc(f)}</span>` : ""; };
@@ -279,7 +297,7 @@ function recetaHTML() {
       <button class="btn ghost wide" style="margin-top:10px" data-a="otraRec">${S.rec.todas ? "Ocultar las demás recetas" : "Elegir cualquier otra receta"}</button>
       ${S.rec.todas ? `<p class="mut small" style="margin:10px 0 6px">Por ejemplo, si tu padre ha hecho otra cosa. Busca por nombre o ingrediente, o mira por tipo.</p>
       <input type="search" id="swQ" placeholder="Busca: paella, lentejas, pollo…" value="${esc(S.rec.q || "")}" aria-label="Buscar receta para cambiar">
-      <div class="chips" style="margin-top:10px">${Object.keys(CAT_NOMBRE).filter(c => c !== "fav").sort((x, y) => (y === swCat()) - (x === swCat())).map(c => `<button class="chip${swCat() === c ? " on" : ""}" data-a="swCat" data-v="${c}">${esc(CAT_NOMBRE[c])}</button>`).join("")}</div>
+      <div class="chips" style="margin-top:10px">${Object.keys(CAT_NOMBRE).filter(c => c !== "fav" && c !== "aperitivo").sort((x, y) => (y === swCat()) - (x === swCat())).map(c => `<button class="chip${swCat() === c ? " on" : ""}" data-a="swCat" data-v="${c}">${esc(CAT_NOMBRE[c])}</button>`).join("")}</div>
       <div id="swList">${listaSwap()}</div>` : ""}
       ${ctx.cambiado ? `<button class="btn ghost wide" style="margin-top:10px" data-a="unswap">Volver a la receta del menú</button>` : ""}</div>`;
   }
@@ -290,7 +308,7 @@ function swCat() { const r = L.RX[S.rec.id]; return S.rec.swCat || (r && r.cat) 
 function listaSwap() {
   const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const q = norm((S.rec.q || "").trim()), cur = L.RX[S.rec.id], curB = cur ? (cur.base || cur.id) : "", orig = S.rec.ctx && S.rec.ctx.orig ? (L.RX[S.rec.ctx.orig].base || S.rec.ctx.orig) : "";
-  const rs = RECETAS.filter(r => r.id !== curB && r.id !== orig && (q ? (norm(r.n).includes(q) || r.i.some(it => norm(ING[it[0]][0]).includes(q))) : r.cat === swCat()));
+  const rs = RECETAS.filter(r => r.cat !== "aperitivo" && r.id !== curB && r.id !== orig && (q ? (norm(r.n).includes(q) || r.i.some(it => norm(ING[it[0]][0]).includes(q))) : r.cat === swCat()));
   if (!rs.length) return `<p class="mut">No hay ninguna receta con eso. Prueba con otra palabra.</p>`;
   return rs.map(r => { const m = L.macros(r); return `<div class="item"><div class="grow"><b>${esc(r.n)}</b><div class="mut small">${q ? esc(CAT_NOMBRE[r.cat] || "") + " · " : ""}${m.kcal} kcal · ${m.P} g proteína</div></div><button class="btn ghost sm" data-a="verAlt" data-id="${r.id}">Ver</button><button class="btn sm" data-a="swap" data-id="${r.id}">Cambiar</button></div>`; }).join("");
 }
@@ -646,6 +664,7 @@ const A = {
   unswap: () => { const c = S.rec.ctx, m = S.menu[c.ws] || {}, cc = Object.assign({}, m.c || {}); delete cc[c.date + "|" + c.k]; put("menu", c.ws, { c: cc, flip: m.flip || {} }); closeSheet(); toast("Vuelve la receta del menú"); },
   flip: t => { const ws = L.wstart(t.dataset.date), m = S.menu[ws] || {}, fl = Object.assign({}, m.flip || {}); if (fl[t.dataset.date]) delete fl[t.dataset.date]; else fl[t.dataset.date] = true; put("menu", ws, { c: m.c || {}, flip: fl }); },
   mult: t => { S.rec.mult = +t.dataset.v; refreshSheet(); },
+  apTog: t => { const k = t.dataset.v, s = S.rec.ap || []; const i = s.indexOf(k); if (i >= 0) s.splice(i, 1); else s.push(k); S.rec.ap = s; refreshSheet(); },
   fav: t => { const id = t.dataset.id, f = S.prefs.fav; if (f.includes(id)) f.splice(f.indexOf(id), 1); else { f.push(id); const n = S.prefs.no.indexOf(id); if (n >= 0) S.prefs.no.splice(n, 1); } savePrefs(); refreshSheet(); },
   nogusta: t => { const id = t.dataset.id, f = S.prefs.no; if (f.includes(id)) f.splice(f.indexOf(id), 1); else { f.push(id); const n = S.prefs.fav.indexOf(id); if (n >= 0) S.prefs.fav.splice(n, 1); toast("No volverá a salir en el menú"); } savePrefs(); refreshSheet(); },
   wk: t => { S.wk = +t.dataset.i; render(); window.scrollTo(0, 0); },

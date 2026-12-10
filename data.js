@@ -94,7 +94,19 @@ var ING = {
   colacao: ["Colacao", "g", 377, 6.6, 78, 2.5, "despensa", "Colacao (el que ya tienes en casa)", "Colacao (el que ya tienes en casa)"],
   choco: ["Chocolate negro 72 %", "g", 580, 9, 30, 43, "despensa", "Chocolate negro 72 % Alipende", "Chocolate negro 72 % Hacendado"],
   fsecos: ["Almendras o nueces", "g", 600, 20, 10, 52, "despensa", "Almendras naturales Alipende", "Almendras naturales Hacendado"],
-  desecada: ["Pasas u orejones", "g", 280, 2.5, 65, 0.5, "despensa", "Pasas u orejones Alipende", "Pasas u orejones Hacendado"]
+  desecada: ["Pasas u orejones", "g", 280, 2.5, 65, 0.5, "despensa", "Pasas u orejones Alipende", "Pasas u orejones Hacendado"],
+  /* aperitivo del finde */
+  chips: ["Patatas fritas de bolsa", "g", 540, 6.5, 48, 35, "despensa", "Patatas fritas La Montaña", "Patatas fritas lisas Hacendado"],
+  aceitverde: ["Aceitunas verdes sin hueso", "g", 183, 1.6, 0, 18.3, "conserva", "Aceitunas manzanilla sin hueso Alipende", "Aceitunas verdes sin hueso Hacendado"],
+  aceitnegra: ["Aceitunas negras sin hueso", "g", 125, 0.5, 0, 13, "conserva", "Aceitunas negras sin hueso Alipende", "Aceitunas negras sin hueso Hacendado"],
+  mahou: ["Mahou 5 Estrellas", "ml", 49, 0.4, 3.5, 0, "despensa", "Mahou 5 Estrellas en lata", "Mahou 5 Estrellas en lata"],
+  alhambra: ["Alhambra Reserva 1925", "ml", 56, 0.4, 4.4, 0, "despensa", "Alhambra Reserva 1925", "Alhambra Reserva 1925"],
+  cocacola: ["Coca-Cola", "ml", 42, 0, 10.6, 0, "despensa", "Coca-Cola en lata", "Coca-Cola en lata"],
+  cocazero: ["Coca-Cola Zero", "ml", 0.2, 0, 0, 0, "despensa", "Coca-Cola Zero en lata", "Coca-Cola Zero en lata"],
+  fantanar: ["Fanta de naranja", "ml", 18, 0, 4.1, 0, "despensa", "Fanta de naranja en lata", "Fanta de naranja en lata"],
+  fantanarzero: ["Fanta de naranja zero", "ml", 3, 0, 0.6, 0, "despensa", "Fanta de naranja zero en lata", "Fanta de naranja zero en lata"],
+  fantalim: ["Fanta de limón", "ml", 19, 0, 4.4, 0, "despensa", "Fanta de limón en lata", "Fanta de limón en lata"],
+  fantalimzero: ["Fanta de limón zero", "ml", 1, 0, 0.1, 0, "despensa", "Fanta de limón zero en lata", "Fanta de limón zero en lata"]
 };
 
 /* Recetas por ración.
@@ -303,10 +315,10 @@ var RECETAS = [
         ["Cuece tapado hasta que las patatas estén tiernas.", "fuego bajo", 25]] },
 
   /* ---------- CENAS (días de gimnasio, 21:00) ---------- */
-  { id: "ce-burger", n: "Hamburguesa casera con boniato al horno", cat: "cena", f: "burger", col: ["#6d4c41", "#ffb74d"], t: 35,
-    i: [["ternera", 150], ["panb", 1], ["quesol", 20], ["lechuga", 20], ["cebolla", 70], ["aceite", 8], ["ketchup", 15], ["boniato", 250]],
-    p: [["Corta el boniato en gajos, mézclalo con 5 g de aceite y pimentón y hornéalo (o 18 min en la freidora de aire).", "horno 200 °C", 28],
-        ["Pocha la cebolla en juliana con 3 g de aceite y una pizca de sal hasta que se dore. Si se pega, un chorrito de agua.", "fuego bajo", 15],
+  { id: "ce-burger", n: "Hamburguesa casera con patatas gajo al horno", cat: "cena", f: "burger", col: ["#6d4c41", "#ffb74d"], t: 35,
+    i: [["ternera", 150], ["panb", 1], ["quesol", 20], ["lechuga", 20], ["cebolla", 70], ["aceite", 5], ["ketchup", 15], ["patata", 160]],
+    p: [["Corta las patatas en gajos, mézclalas con 3 g de aceite, sal y pimentón y hornéalas (o 20 min en la freidora de aire).", "horno 200 °C", 28],
+        ["Pocha la cebolla en juliana con 2 g de aceite y una pizca de sal hasta que se dore. Si se pega, un chorrito de agua.", "fuego bajo", 15],
         ["Sazona la carne, forma la hamburguesa y hazla a la plancha. Pon el queso encima el último minuto.", "fuego fuerte", 7],
         ["Monta con lechuga, cebolla y ketchup. Sin tomate.", "sin fuego", 1]] },
   { id: "ce-tacos", n: "Tacos de pollo al pastor con guacamole", cat: "cena", f: "wrap", col: ["#ef6c00", "#7cb342"], t: 20,
@@ -804,6 +816,48 @@ var RECETAS = [
         ["Haz el pollo a la plancha.", "fuego fuerte", 6],
         ["Primero el gazpacho bien frío y luego el pollo con las patatas.", "sin fuego", 0]],
     nota: "Aguanta 3 días en la nevera: haz el doble. Si lo compras hecho, un vaso grande (250 ml) en lugar del casero." },
+  /* comidas con crema o puré de primero */
+  { id: "c-pc-filete", n: "Crema de calabacín y filete de ternera con arroz", cat: "comida", f: "bol", col: ["#9ccc65", "#6d4c41", "#fff8e1"], t: 30,
+    i: [["calabacin", 300], ["cebolla", 40], ["patata", 40], ["qfb", 30], ["filete", 150], ["arroz", 65], ["aceite", 9]],
+    p: [["Crema: cuece el calabacín, la patata y la cebolla troceados, casi cubiertos de agua, con sal.", "fuego medio", 15],
+        ["Tritúralo con 5 g del aceite y el queso batido: queda cremosa sin nata.", "sin fuego", 3],
+        ["Cuece el arroz con sal y un ajo.", "fuego bajo", 15],
+        ["Haz los filetes en la plancha muy caliente con el resto del aceite: 1-2 minutos por lado.", "fuego fuerte", 4],
+        ["Primero la crema y luego el filete con el arroz.", "sin fuego", 0]],
+    nota: "Si tu padre ha hecho crema o puré, sírvete un cuenco normal (unos 300 ml) del suyo y sáltate esos pasos. Como la suya lleva quesitos, aceite y mantequilla, ese día come sin pan; si el plato no lleva pan, ponte 30 g menos de arroz o pasta, o 130 g menos de patata." },
+  { id: "c-pc-pollo", n: "Crema de calabaza y pollo a la plancha con patatas", cat: "comida", f: "bol", col: ["#ff8f00", "#d7a86e", "#ffe082"], t: 35,
+    i: [["calabaza", 300], ["zanahoria", 50], ["cebolla", 40], ["qfb", 30], ["pollo", 160], ["patata", 250], ["aceite", 9]],
+    p: [["Crema: cuece la calabaza, la zanahoria y la cebolla troceadas, casi cubiertas de agua, con sal.", "fuego medio", 18],
+        ["Tritúralo con 5 g del aceite y el queso batido: queda cremosa sin nata.", "sin fuego", 3],
+        ["Corta las patatas en dados con 2 g de aceite y sal, y hornéalas (o 20 minutos en la freidora de aire).", "horno 200 °C", 25],
+        ["Haz el pollo a la plancha con el resto del aceite, sal y orégano.", "fuego fuerte", 6],
+        ["Primero la crema y luego el pollo con las patatas.", "sin fuego", 0]],
+    nota: "Si tu padre ha hecho crema o puré, sírvete un cuenco normal (unos 300 ml) del suyo y sáltate esos pasos. Como la suya lleva quesitos, aceite y mantequilla, ese día come sin pan; si el plato no lleva pan, ponte 30 g menos de arroz o pasta, o 130 g menos de patata." },
+  { id: "c-pc-lomo", n: "Puré de verduras y lomo a la plancha con arroz y tomate", cat: "comida", f: "bol", col: ["#ff8f00", "#bcaaa4", "#e53935"], t: 30,
+    i: [["calabacin", 150], ["zanahoria", 80], ["puerro", 60], ["patata", 60], ["lomo", 150], ["arroz", 60], ["tomtrit", 60], ["aceite", 9]],
+    p: [["Puré: cuece el calabacín, la zanahoria, el puerro y la patata troceados, casi cubiertos de agua, con sal.", "fuego medio", 18],
+        ["Tritúralo con 5 g del aceite.", "sin fuego", 3],
+        ["Cuece el arroz con sal y calienta el tomate para ponerlo por encima.", "fuego bajo", 15],
+        ["Haz el lomo a la plancha con el resto del aceite.", "fuego fuerte", 5],
+        ["Primero el puré y luego el lomo con el arroz.", "sin fuego", 0]],
+    nota: "Si tu padre ha hecho crema o puré, sírvete un cuenco normal (unos 300 ml) del suyo y sáltate esos pasos. Como la suya lleva quesitos, aceite y mantequilla, ese día come sin pan; si el plato no lleva pan, ponte 30 g menos de arroz o pasta, o 130 g menos de patata." },
+  { id: "c-pc-macarrones", n: "Crema de calabacín y macarrones con tomate y pollo", cat: "comida", f: "bol", col: ["#9ccc65", "#c62828", "#ffe082"], t: 30,
+    i: [["calabacin", 300], ["cebolla", 40], ["patata", 40], ["qfb", 30], ["pasta", 75], ["pollo", 120], ["tomtrit", 100], ["aceite", 10]],
+    p: [["Crema: cuece el calabacín, la patata y la cebolla troceados, casi cubiertos de agua, con sal.", "fuego medio", 15],
+        ["Tritúralo con 5 g del aceite y el queso batido: queda cremosa sin nata.", "sin fuego", 3],
+        ["Cuece la pasta con sal.", "fuego medio", 10],
+        ["Dora el pollo en dados con el resto del aceite, echa el tomate con orégano y deja que espese un poco.", "fuego medio", 8],
+        ["Mezcla la pasta con la salsa. Primero la crema y luego la pasta.", "sin fuego", 0]],
+    nota: "Si tu padre ha hecho crema o puré, sírvete un cuenco normal (unos 300 ml) del suyo y sáltate esos pasos. Como la suya lleva quesitos, aceite y mantequilla, ese día come sin pan; si el plato no lleva pan, ponte 30 g menos de arroz o pasta, o 130 g menos de patata." },
+  { id: "c-pc-lomotomate", n: "Crema de calabaza y lomo con tomate y arroz", cat: "comida", f: "bol", col: ["#ff8f00", "#c62828", "#fff8e1"], t: 45, batch: true,
+    i: [["calabaza", 300], ["zanahoria", 50], ["cebolla", 80], ["qfb", 30], ["lomo", 150], ["tomtrit", 120], ["pimiento", 30], ["arroz", 55], ["aceite", 11]],
+    p: [["Crema: cuece la calabaza, la zanahoria y la mitad de la cebolla troceadas, casi cubiertas de agua, con sal.", "fuego medio", 18],
+        ["Tritúralo con 5 g del aceite y el queso batido: queda cremosa sin nata.", "sin fuego", 3],
+        ["Corta el lomo en tacos y dóralo con el resto del aceite.", "fuego fuerte", 5],
+        ["Añade el resto de la cebolla y el pimiento picados y póchalo todo.", "fuego medio", 8],
+        ["Echa el tomate, sal y una hoja de laurel, y cuece tapado hasta que la carne esté tierna.", "fuego bajo", 20],
+        ["Cuece el arroz y sírvelo con el lomo. Primero la crema.", "fuego bajo", 15]],
+    nota: "La crema y el lomo se congelan muy bien (por separado); el arroz, mejor recién hecho. Si tu padre ha hecho crema o puré, sírvete un cuenco normal (unos 300 ml) del suyo y sáltate esos pasos. Como la suya lleva quesitos, aceite y mantequilla, ese día come sin pan; si el plato no lleva pan, ponte 30 g menos de arroz o pasta, o 130 g menos de patata." },
   { id: "l-gazpacho", n: "Gazpacho con huevo duro y jamón picado", cat: "light", f: "bol", col: ["#e53935", "#fdd835"], t: 8,
     i: [["tomate", 250], ["pimiento", 30], ["pepino", 50], ["aceite", 5], ["huevo", 1], ["jamon", 30]],
     p: [["Tritura los tomates, el pimiento, el pepino pelado y medio diente de ajo con el aceite, vinagre, sal y agua fría.", "sin fuego", 5],
@@ -851,13 +905,32 @@ var RECETAS = [
     p: [["Después del partido: toca recargar.", "sin fuego", 0],
         ["Cuece el arroz.", "fuego bajo", 15],
         ["Saltea el pollo en dados con el aceite y la soja.", "fuego fuerte", 6],
-        ["Monta el bol con el arroz, el pollo, el maíz y el aguacate.", "sin fuego", 2]] }
+        ["Monta el bol con el arroz, el pollo, el maíz y el aguacate.", "sin fuego", 2]] },
+  /* ---------- APERITIVO DEL FINDE (va dentro de la comida libre; no sale solo en el menú) ---------- */
+  { id: "a-aperitivo", n: "Aperitivo", cat: "aperitivo", f: "bol", col: ["#f9a825", "#558b2f", "#3e2723"], t: 2,
+    i: [["chips", 30], ["aceitverde", 25], ["aceitnegra", 25], ["mahou", 330]],
+    ap: [["chips", 30, "Un cuenco pequeño (30 g)", "Para picar"],
+         ["aceitverde", 25, "Unas 7 (25 g)", "Para picar"],
+         ["aceitnegra", 25, "Unas 7 (25 g)", "Para picar"],
+         ["mahou", 330, "Una lata (33 cl)", "Para beber"],
+         ["alhambra", 330, "Un botellín (33 cl)", "Para beber"],
+         ["cocacola", 330, "Una lata (33 cl)", "Para beber"],
+         ["cocazero", 330, "Una lata (33 cl)", "Para beber"],
+         ["fantanar", 330, "Una lata (33 cl)", "Para beber"],
+         ["fantanarzero", 330, "Una lata (33 cl)", "Para beber"],
+         ["fantalim", 330, "Una lata (33 cl)", "Para beber"],
+         ["fantalimzero", 330, "Una lata (33 cl)", "Para beber"]],
+    p: [["Sírvete las patatas en un cuenco pequeño y no comas de la bolsa. La primera vez pésalas (30 g) para ver hasta dónde llega el cuenco.", "sin fuego", 0],
+        ["Las aceitunas negras tienen menos calorías que las verdes: si te apetecen más, que sean negras.", "sin fuego", 0],
+        ["Si tomas una segunda bebida, mejor que sea zero o sin alcohol. Los días de partido, mejor sin alcohol.", "sin fuego", 0],
+        ["Cuando se acabe el cuenco, se acabó el aperitivo: no lo rellenes.", "sin fuego", 0]],
+    nota: "Va dentro de la comida libre de ese día, antes de comer. Si un día la libre pasa a la cena, que el aperitivo sea mínimo: la comida de ese día es la ligera." }
 ];
 
 var CAT_NOMBRE = {
   desayuno: "Desayunos", bocata: "Bocatas de media mañana", comida: "Comidas", merienda: "Meriendas",
   preflag: "Merienda antes del flag", postflag: "Al salir del flag", cena: "Cenas", cenaflag: "Cenas tras el flag",
-  light: "Cenas light", partido: "Día de partido"
+  light: "Cenas light", partido: "Día de partido", aperitivo: "Aperitivo del finde"
 };
 
 /* Rutina de fuerza. Poses en un lienzo de 200 × 160 (suelo en y = 150).

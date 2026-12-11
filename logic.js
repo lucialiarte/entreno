@@ -44,6 +44,39 @@ var L = (function () {
     v.nota = (quita ? "Hoy con pan: lleva " + quita[1] + " g menos de " + ING[quita[0]][0].toLowerCase() + " que la receta normal, para que el pan te quepa en lo que toca." : "Hoy con pan: un trozo de 40 g, que cabe en lo que toca.") + (r.nota ? " " + r.nota : "");
     RX[vid] = v; return vid;
   }
+  // pan que pone ella a mano: baja el hidrato del plato para que el pan quepa
+  function conPanVar(id) {
+    var r = RX[id]; if (!r || r.base) return null;
+    var vid = id + "~cpan"; if (RX[vid]) return vid;
+    if (r.i.some(function (it) { return /^(pan|panb|tortilla|pita|lasana)$/.test(it[0]); })) return null;
+    var ni = r.i.map(function (it) { return [it[0], it[1]]; }), quita = null;
+    for (var c = 0; c < CAMBIO_HIDRATO.length && !quita; c++) {
+      for (var j = 0; j < ni.length; j++) if (ni[j][0] === CAMBIO_HIDRATO[c][0]) {
+        var q = Math.min(CAMBIO_HIDRATO[c][1], Math.floor(ni[j][1] / 2 / 5) * 5);   // como mucho la mitad del hidrato
+        if (q >= 10) { ni[j][1] -= q; quita = [ni[j][0], q]; break; }
+      }
+    }
+    if (!quita && !(LIMITE[r.cat] && macros(r).kcal + PAN_KCAL <= LIMITE[r.cat])) return null;
+    ni.push(["pan", PAN_G]);
+    var v = {}; for (var k in r) v[k] = r[k];
+    v.id = vid; v.base = id; v.conPan = true; v.panPuesto = true; v.i = ni;
+    v.p = r.p.concat([["Acompáñalo con 40 g de pan de barra: un trozo de unos 10 cm.", "sin fuego", 0]]);
+    v.nota = (quita ? "Con pan: lleva " + quita[1] + " g menos de " + ING[quita[0]][0].toLowerCase() + " que la receta normal, para que el pan te quepa en lo que toca." : "Con pan: este plato va corto, así que el pan cabe sin quitar nada.") + (r.nota ? " " + r.nota : "");
+    RX[vid] = v; return vid;
+  }
+  // misma comida con pan, pero quitándole el pan (deja ~100 kcal para salsa)
+  function sinPanVar(vid) {
+    var r = RX[vid]; if (!r || !r.conPan) return null;
+    var sid = vid + "~sin"; if (RX[sid]) return sid;
+    var b = RX[r.base], dif = null;
+    b.i.forEach(function (it) { r.i.forEach(function (x) { if (x[0] === it[0] && x[1] < it[1]) dif = [it[0], it[1] - x[1]]; }); });
+    var v = {}; for (var k in r) v[k] = r[k];
+    v.id = sid; v.conPan = false; v.sinPan = true;
+    v.i = r.i.filter(function (it) { return it[0] !== "pan"; });
+    v.p = b.p.slice();
+    v.nota = (dif ? "Hoy sin pan: lleva " + dif[1] + " g menos de " + ING[dif[0]][0].toLowerCase() + " que la receta normal, igual que el día que va con pan, y esas 100 kcal del pan te quedan para salsa. Si al final no te echas salsa, ponte esos " + dif[1] + " g de vuelta." : "Hoy sin pan: esas 100 kcal del pan te quedan para salsa.") + (b.nota ? " " + b.nota : "");
+    RX[sid] = v; return sid;
+  }
   function panDe(id) { var r = RX[id]; if (!r) return 0; var t = 0; r.i.forEach(function (it) { if (it[0] === "pan") t += it[1]; }); return t; }
   var GRUPO_MAX = { graso: 2 };
 
@@ -169,7 +202,8 @@ var L = (function () {
       var panDia = 0; S.forEach(function (s) { if (s.rid && (s.k === "desayuno" || s.k === "bocata")) panDia += panDe(s.rid); });
       S.forEach(function (s) {
         if (!s.rid || s.cat === "partido" || s.libre) return;
-        if (s.k === "comida" || (s.k === "cena" && s.cat === "cena" && panDia < 100)) { var v = panVar(s.rid); if (v) s.rid = v; }
+        if (s.k === "comida" || (s.k === "cena" && s.cat === "cena" && panDia < 100)) { var v = panVar(s.rid); if (v) { if (ctx.sinPan && ctx.sinPan[date + "|" + s.k]) { s.rid = sinPanVar(v); s.sinPan = true; } else s.rid = v; } }
+        if ((s.k === "comida" || s.k === "cena") && !RX[s.rid].conPan && !s.sinPan && ctx.conPan && ctx.conPan[date + "|" + s.k]) { var cv = conPanVar(s.rid); if (cv) { s.rid = cv; s.panPuesto = true; } }
       });
       dias.push({ date: date, tipo: tipo, slots: S, flip: !!flip });
     }
@@ -283,7 +317,7 @@ var L = (function () {
   function vasosObjetivo(tipo) { return 8 + (tipo === "gym" || tipo === "flag" ? 2 : 0) + (tipo === "partido" ? 3 : 0); }
 
   return { pad: pad, ds: ds, pd: pd, add: add, diff: diff, wday: wday, wstart: wstart, today: today, fmt: fmt, fmtLargo: fmtLargo, hm: hm, hstr: hstr,
-    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, panVar: panVar, macros: macros, qtyTxt: qtyTxt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp,
+    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, panVar: panVar, conPanVar: conPanVar, macros: macros, qtyTxt: qtyTxt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp,
     regla: regla, fase: fase, gyms: gyms, nextDia: nextDia, lastSets: lastSets, pista: pista, runHora: runHora, ritmo: ritmo, horasSueno: horasSueno, hace4: hace4,
     vasosObjetivo: vasosObjetivo, ordenE: ordenE };
 })();

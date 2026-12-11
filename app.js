@@ -10,7 +10,7 @@ const hh = h => { const a = String(h || "").split(":"); return a.length < 2 ? ""
 
 const KEY = "lucia-entreno-v1";
 const S = {
-  ent: {}, sue: {}, reg: {}, med: {}, agua: {}, menu: {}, compra: {}, prefs: { fav: [], no: [] },
+  ent: {}, sue: {}, reg: {}, med: {}, agua: {}, menu: {}, compra: {}, sal: {}, prefs: { fav: [], no: [] },
   calE: L.today().slice(0, 7), calR: L.today().slice(0, 7), selE: L.today(), wk: 0, cw: 0, recQ: "", recCat: ""
 };
 const COLS = { entrenos: "ent", sueno: "sue", regla: "reg", medidas: "med", agua: "agua", menu: "menu", compra: "compra" };
@@ -37,7 +37,7 @@ function toast(msg) {
 }
 
 /* ================= guardado (en este móvil) ================= */
-const DATA_KEYS = ["ent", "sue", "reg", "med", "agua", "menu", "compra", "prefs"];
+const DATA_KEYS = ["ent", "sue", "reg", "med", "agua", "menu", "compra", "sal", "prefs"];
 function cargar() {
   try { const o = JSON.parse(localStorage.getItem(KEY) || "{}"); DATA_KEYS.forEach(k => { if (o[k]) S[k] = o[k]; }); } catch (e) { toast("No se han podido leer tus datos guardados."); }
   if (!S.prefs || !Array.isArray(S.prefs.fav)) S.prefs = { fav: [], no: [] };
@@ -151,7 +151,7 @@ function ctxMenu(ws) {
   let nd = L.nextDia(list);
   for (let d = L.today(), i = 0; i < 28; i++, d = L.add(d, 1)) { if (diaGym[d]) continue; if (L.tipoDia(d, { partidos }) === "gym") { diaGym[d] = nd; nd = nd === "A" ? "B" : "A"; } }
   const m = S.menu[ws] || {};
-  return { fav: S.prefs.fav, no: S.prefs.no, partidos, diaGym, cambios: m.c || {}, flip: m.flip || {}, runHora: L.runHora(list) };
+  return { fav: S.prefs.fav, no: S.prefs.no, partidos, diaGym, cambios: m.c || {}, flip: m.flip || {}, sinPan: m.sp || {}, conPan: m.cp || {}, runHora: L.runHora(list) };
 }
 const weekOf = ws => L.genWeek(ws, ctxMenu(ws));
 const weeks = () => { const w0 = L.wstart(L.today()); return [w0, L.add(w0, 7), L.add(w0, 14)]; };
@@ -248,7 +248,7 @@ V.menu = () => {
       if (s.info) { h += `<div class="slot info tone-${s.tono}"><span class="h">${esc(s.hora)}</span><div><span class="nm">${esc(s.info)}</span>${s.tono === "batch" && S.wk < 2 ? ` · <button class="lk" style="border:0;background:none;color:var(--menu);font-weight:600;text-decoration:underline;padding:0" data-a="wk" data-i="${S.wk + 1}">ver qué cocinar</button>` : ""}</div></div>`; return; }
       if (s.libre) { h += `<div class="slot info"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}</span><div class="nm">Libre con cabeza</div></div></div><div class="libre">Antes, dos vasos de agua y algo de ensalada. Come lo que te apetezca hasta quedarte bien, sin repetir tres veces ni un postre gigante.${s.k === "comida" ? `<div style="margin-top:8px"><button class="btn ghost sm" data-a="rec" data-id="a-aperitivo">¿Hay aperitivo? Mira lo que suma ›</button></div>` : ""}</div>`; return; }
       const r = L.RX[s.rid], m = L.macros(r);
-      h += `<button class="slot" data-a="slotRec" data-date="${d.date}" data-k="${s.k}"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}${s.opcional ? " · si tienes hambre" : ""}${s.cambiado ? " · cambiada" : ""}${r.conPan ? " · con pan" : ""}</span><div class="nm">${esc(r.n)}</div>${s.nota ? `<div class="mut tiny">${esc(s.nota)}</div>` : ""}</div><span class="k">${m.kcal} kcal<br>${m.P} g P</span></button>`;
+      h += `<button class="slot" data-a="slotRec" data-date="${d.date}" data-k="${s.k}"><span class="h">${esc(s.hora)}</span><div><span class="lab">${esc(SLOTN[s.k])}${s.opcional ? " · si tienes hambre" : ""}${s.cambiado ? " · cambiada" : ""}${r.conPan ? " · con pan" : r.sinPan ? " · sin pan" : ""}</span><div class="nm">${esc(r.n)}</div>${s.nota ? `<div class="mut tiny">${esc(s.nota)}</div>` : ""}</div><span class="k">${m.kcal} kcal<br>${m.P} g P</span></button>`;
     });
     if (d.tipo === "descanso") h += `<button class="btn ghost sm" style="margin-top:8px" data-a="flip" data-date="${d.date}">${d.flip ? "Volver a: comida libre y cena light" : "Hoy ceno fuera: la libre pasa a la cena"}</button>`;
     h += `</div></details>`;
@@ -262,22 +262,69 @@ function abrirReceta(id, ctx) {
 }
 function aperitivoHTML() {
   const r = L.RX[S.rec.id];
-  if (!S.rec.ap) S.rec.ap = r.i.map(it => it[0]);
+  if (!S.rec.ap) S.rec.ap = r.apDef ? r.apDef.slice() : r.i.map(it => it[0]);
   const sel = S.rec.ap, kc = it => L.macros({ i: [[it[0], it[1]]] }).kcal;
   let tot = 0; r.ap.forEach(it => { if (sel.includes(it[0])) tot += kc(it); });
   const grupos = [];
   r.ap.forEach(it => { let g = grupos.filter(x => x.n === it[3])[0]; if (!g) { g = { n: it[3], its: [] }; grupos.push(g); } g.its.push(it); });
   let h = `<div class="rec-fig">${plato(r, 300)}</div>
-    <div class="row mut small"><span>${esc(CAT_NOMBRE[r.cat] || "")}</span><span>· va dentro de la comida libre</span></div>
+    <div class="row mut small"><span>${esc(CAT_NOMBRE[r.cat] || "")}</span><span>· ${esc(r.apSub || "")}</span></div>
     <div class="mac" style="grid-template-columns:1fr"><div><b>${tot} kcal</b><span>en total con lo que has marcado</span></div></div>
     <p class="mut tiny" style="margin:0">Toca cada cosa para quitarla o ponerla: el total se suma solo.</p>`;
   grupos.forEach(g => {
     h += `<div class="card"><h3>${esc(g.n)}</h3>${g.its.map(it => { const on = sel.includes(it[0]); return `<button class="item" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:inherit;font:inherit" data-a="apTog" data-v="${it[0]}" aria-pressed="${on}"><span style="font-size:22px;width:28px;flex:none;text-align:center">${on ? "☑" : "☐"}</span><div class="grow"><b>${esc(ING[it[0]][0])}</b><div class="mut small">${esc(it[2])}</div></div><b>${kc(it)} kcal</b></button>`; }).join("")}</div>`;
   });
-  h += `<div class="card"><h3>Con cabeza</h3><ol class="steps">${r.p.map(p => `<li><div><div>${esc(p[0])}</div></div></li>`).join("")}</ol>${r.nota ? `<p class="pista">${esc(r.nota)}</p>` : ""}</div>`;
+  h += `<div class="card"><h3>${esc(r.pTit || "Con cabeza")}</h3><ol class="steps">${r.p.map(p => `<li><div><div>${esc(p[0])}</div></div></li>`).join("")}</ol>${r.nota ? `<p class="pista">${esc(r.nota)}</p>` : ""}</div>`;
   return h;
 }
+const SAL_BASE = 45, SAL_PAN = 100;
+function salHoy() { const o = (S.sal || {})[L.today()]; return { c: Object.assign({}, (o && o.c) || {}) }; }
+function salSp() { const d = dayOf(L.today()); return d ? d.slots.filter(s => s.sinPan).length : 0; }
+function salKc(it) { return L.macros({ i: [[it[0], it[1]]] }).kcal; }
+function salCuenta(r, o) { let u = 0; r.sal.forEach(it => { u += salKc(it) * (o.c[it[0]] || 0); }); return { usado: u, tope: SAL_BASE + SAL_PAN * salSp() }; }
+function salGuardar(o) {
+  const hoy = L.today(), lim = L.add(hoy, -60), m = {};
+  Object.keys(S.sal || {}).forEach(d => { if (d >= lim && d !== hoy) m[d] = S.sal[d]; });
+  m[hoy] = o; S.sal = m; guardar(); refreshSheet();
+}
+function panMarca(campo, on, msg) {
+  const c = S.rec.ctx, m = S.menu[c.ws] || {}, key = c.date + "|" + c.k, f = Object.assign({}, m[campo] || {});
+  if (on) f[key] = true; else delete f[key];
+  const nuevo = { c: m.c || {}, flip: m.flip || {}, sp: m.sp || {}, cp: m.cp || {} }; nuevo[campo] = f;
+  put("menu", c.ws, nuevo);
+  const d = dayOf(c.date), s = d && d.slots.filter(x => x.k === c.k)[0];
+  if (s && s.rid) S.rec.id = s.rid;
+  refreshSheet(); toast(msg);
+}
+function salsasHTML() {
+  const r = L.RX[S.rec.id], o = salHoy(), { usado, tope } = salCuenta(r, o), queda = tope - usado;
+  const its = r.sal.slice().sort((a, b) => salKc(a) - salKc(b));
+  const pct = Math.min(100, Math.round(usado / tope * 100));
+  let h = `<div class="row mut small"><span>${esc(cap(L.fmt(L.today())))}</span><span>· la cuenta se pone a cero cada día</span></div>
+    <div class="mac" style="grid-template-columns:1fr"><div><b>${usado} de ${tope} kcal</b><span>${queda > 0 ? "te quedan " + queda + " kcal de salsa hoy" : "hoy ya has llegado al máximo"}</span></div></div>
+    <div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:8px 0 4px"><div style="height:100%;width:${pct}%;background:${queda > 0 ? "var(--grn)" : "var(--regla)"}"></div></div>
+    <div class="card"><h3>¿Te quitas el pan?</h3><p class="mut small" style="margin:0">${salSp() ? `Hoy has quitado el pan de ${salSp() === 1 ? "una comida" : salSp() + " comidas"}: tienes ${SAL_PAN * salSp()} kcal más de salsa.` : "Si quieres más salsa, o ranchera, mayonesa o alioli, quita el pan de la comida o de la cena: ábrela en el menú y pulsa «Hoy sin pan». Cada una te da 100 kcal más."}</p></div>
+    <div class="card"><h3>De menos a más calorías</h3>`;
+  h += its.map(it => {
+    const k = salKc(it), n = o.c[it[0]] || 0, puede = k <= queda;
+    const mxB = Math.floor(SAL_BASE / k), mxP = Math.floor((SAL_BASE + SAL_PAN) / k), gr = Math.round(ING[it[0]][5] * it[1] / 10) / 10;
+    return `<div class="item" style="align-items:center${!puede && !n ? ";opacity:.45" : ""}"><div class="grow"><b>${esc(ING[it[0]][0])}</b><div class="mut small">${esc(it[2])} · ${k} kcal · ${String(gr).replace(".", ",")} g de grasa</div><div class="mut tiny">Máximo al día: ${mxB ? mxB + (mxB === 1 ? " cucharada" : " cucharadas") : "solo quitando el pan"}${mxP > mxB ? " · sin pan en una comida: " + mxP : ""}</div></div>
+      <div style="flex:none;display:flex;gap:6px;align-items:center">${n ? `<button class="btn ghost sm" data-a="salMenos" data-v="${it[0]}" aria-label="Quitar una cucharada">−</button><b style="min-width:16px;text-align:center">${n}</b>` : ""}<button class="btn sm${puede ? "" : " ghost"}" data-a="salMas" data-v="${it[0]}"${puede ? "" : " disabled"} aria-label="Añadir una cucharada">+</button></div></div>`;
+  }).join("");
+  h += `</div><div class="card"><h3>${esc(r.pTit || "Cómo funciona")}</h3><ol class="steps">${r.p.map(p => `<li><div><div>${esc(p[0])}</div></div></li>`).join("")}</ol>${r.nota ? `<p class="pista">${esc(r.nota)}</p>` : ""}</div>`;
+  return h;
+}
+function panBoton(r, ctx) {
+  if (!ctx || !ctx.date || ctx.preview || (ctx.k !== "comida" && ctx.k !== "cena")) return "";
+  let b = "";
+  if (r.panPuesto) b = `<button class="btn sm" data-a="panQuitar">✓ Con pan · quitarlo</button>`;
+  else if (r.conPan) b = `<button class="btn ghost sm" data-a="panOff">Hoy sin pan · +100 kcal para salsa</button>`;
+  else if (r.sinPan) b = `<button class="btn sm" data-a="panOn">✓ Hoy sin pan · volver a ponerlo</button>`;
+  else if (L.conPanVar(r.base || r.id)) b = `<button class="btn ghost sm" data-a="panPoner">Ponerle pan · ajusta las cantidades</button>`;
+  return b ? `<div class="row" style="margin:12px 0 0">${b}</div>` : "";
+}
 function recetaHTML() {
+  if (L.RX[S.rec.id].sal) return salsasHTML();
   if (L.RX[S.rec.id].ap) return aperitivoHTML();
   const { id, ctx, mult } = S.rec, r = L.RX[id], m = L.macros(r);
   const bid = r.base || id, fav = S.prefs.fav.includes(bid), no = S.prefs.no.includes(bid);
@@ -287,17 +334,17 @@ function recetaHTML() {
     <div class="row mut small"><span>${esc(CAT_NOMBRE[r.cat] || "")}</span>${r.t ? `<span>· ${r.t} min</span>` : ""}${r.batch ? "<span>· se puede dejar hecho el domingo</span>" : ""}</div>
     <div class="mac"><div><b>${m.kcal}</b><span>kcal</span></div><div><b>${m.P} g</b><span>proteína</span></div><div><b>${m.H} g</b><span>hidratos</span></div><div><b>${m.G} g</b><span>grasa</span></div></div>
     <p class="mut tiny" style="margin:0">Por ración, aproximado.</p>
-    <div class="row" style="margin:12px 0"><button class="btn ${fav ? "" : "ghost"} sm" data-a="fav" data-id="${bid}">${fav ? "♥ Me encanta" : "♡ Me encanta"}</button><button class="btn ${no ? "" : "ghost"} sm" data-a="nogusta" data-id="${bid}">${no ? "No me gusta (no saldrá)" : "No me gusta"}</button></div>
+    ${panBoton(r, ctx)}<div class="row" style="margin:12px 0"><button class="btn ${fav ? "" : "ghost"} sm" data-a="fav" data-id="${bid}">${fav ? "♥ Me encanta" : "♡ Me encanta"}</button><button class="btn ${no ? "" : "ghost"} sm" data-a="nogusta" data-id="${bid}">${no ? "No me gusta (no saldrá)" : "No me gusta"}</button></div>
     <div class="card"><div class="row" style="justify-content:space-between"><h3>Ingredientes</h3></div>
     <div class="chips" aria-label="Raciones">${[1, 2, 3, 4, 6].map(n => `<button class="chip${n === mult ? " on" : ""}" data-a="mult" data-v="${n}">${n} ${n === 1 ? "ración" : "raciones"}</button>`).join("")}</div>
-    <ul class="ing">${r.i.map(it => `<li><span>${esc(ING[it[0]][0])}</span><b>${esc(qt(it[0], it[1] * mult))}</b></li>`).join("")}<li><span class="mut">Sal, especias, ajo y vinagre</span><b class="mut">al gusto</b></li></ul></div>
+    <ul class="ing">${r.i.map(it => `<li><span>${esc(ING[it[0]][0])}</span><b>${esc(qt(it[0], it[1] * mult))}</b></li>`).join("")}<li><span class="mut">Sal, especias, ajo y vinagre</span><b class="mut">al gusto</b></li></ul><button class="btn ghost sm" style="margin-top:6px" data-a="rec" data-id="a-salsas">¿Le echas salsa? Apúntala ›</button></div>
     <div class="card"><h3>Paso a paso</h3><ol class="steps">${r.p.map(p => `<li><div>${fz(p[1])}${p[2] ? `<span class="mut tiny">${num(p[2])} min</span>` : ""}<div>${esc(p[0])}</div></div></li>`).join("")}</ol>${r.nota ? `<p class="pista">${esc(r.nota)}</p>` : ""}</div>`;
   if (ctx) {
     h += `<div class="card"><h3>¿Hoy no te apetece?</h3>${ctx.preview ? `<button class="btn wide" style="margin:4px 0 12px" data-a="swap" data-id="${esc(r.base || id)}">Cambiar por esta</button><p class="mut small" style="margin:0 0 6px">O por una de estas:</p>` : `<p class="mut small" style="margin:0 0 6px">Cámbiala por una de estas para ese día:</p>`}${(ctx.alts || []).map(a => { const ra = L.RX[a], ma = L.macros(ra); return `<div class="item"><div class="grow"><b>${esc(ra.n)}</b><div class="mut small">${ma.kcal} kcal · ${ma.P} g proteína</div></div><button class="btn ghost sm" data-a="verAlt" data-id="${a}">Ver</button><button class="btn sm" data-a="swap" data-id="${a}">Cambiar</button></div>`; }).join("")}
       <button class="btn ghost wide" style="margin-top:10px" data-a="otraRec">${S.rec.todas ? "Ocultar las demás recetas" : "Elegir cualquier otra receta"}</button>
       ${S.rec.todas ? `<p class="mut small" style="margin:10px 0 6px">Por ejemplo, si tu padre ha hecho otra cosa. Busca por nombre o ingrediente, o mira por tipo.</p>
       <input type="search" id="swQ" placeholder="Busca: paella, lentejas, pollo…" value="${esc(S.rec.q || "")}" aria-label="Buscar receta para cambiar">
-      <div class="chips" style="margin-top:10px">${Object.keys(CAT_NOMBRE).filter(c => c !== "fav" && c !== "aperitivo").sort((x, y) => (y === swCat()) - (x === swCat())).map(c => `<button class="chip${swCat() === c ? " on" : ""}" data-a="swCat" data-v="${c}">${esc(CAT_NOMBRE[c])}</button>`).join("")}</div>
+      <div class="chips" style="margin-top:10px">${Object.keys(CAT_NOMBRE).filter(c => c !== "fav" && c !== "aperitivo" && c !== "salsas").sort((x, y) => (y === swCat()) - (x === swCat())).map(c => `<button class="chip${swCat() === c ? " on" : ""}" data-a="swCat" data-v="${c}">${esc(CAT_NOMBRE[c])}</button>`).join("")}</div>
       <div id="swList">${listaSwap()}</div>` : ""}
       ${ctx.cambiado ? `<button class="btn ghost wide" style="margin-top:10px" data-a="unswap">Volver a la receta del menú</button>` : ""}</div>`;
   }
@@ -308,7 +355,7 @@ function swCat() { const r = L.RX[S.rec.id]; return S.rec.swCat || (r && r.cat) 
 function listaSwap() {
   const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const q = norm((S.rec.q || "").trim()), cur = L.RX[S.rec.id], curB = cur ? (cur.base || cur.id) : "", orig = S.rec.ctx && S.rec.ctx.orig ? (L.RX[S.rec.ctx.orig].base || S.rec.ctx.orig) : "";
-  const rs = RECETAS.filter(r => r.cat !== "aperitivo" && r.id !== curB && r.id !== orig && (q ? (norm(r.n).includes(q) || r.i.some(it => norm(ING[it[0]][0]).includes(q))) : r.cat === swCat()));
+  const rs = RECETAS.filter(r => r.cat !== "aperitivo" && r.cat !== "salsas" && r.id !== curB && r.id !== orig && (q ? (norm(r.n).includes(q) || r.i.some(it => norm(ING[it[0]][0]).includes(q))) : r.cat === swCat()));
   if (!rs.length) return `<p class="mut">No hay ninguna receta con eso. Prueba con otra palabra.</p>`;
   return rs.map(r => { const m = L.macros(r); return `<div class="item"><div class="grow"><b>${esc(r.n)}</b><div class="mut small">${q ? esc(CAT_NOMBRE[r.cat] || "") + " · " : ""}${m.kcal} kcal · ${m.P} g proteína</div></div><button class="btn ghost sm" data-a="verAlt" data-id="${r.id}">Ver</button><button class="btn sm" data-a="swap" data-id="${r.id}">Cambiar</button></div>`; }).join("");
 }
@@ -659,11 +706,17 @@ const A = {
   verAlt: t => { const c = S.rec.ctx; S.rec = { id: t.dataset.id, ctx: Object.assign({}, c, { alts: [c.orig || S.rec.id].concat((c.alts || []).filter(a => a !== t.dataset.id)).slice(0, 3), orig: c.orig || S.rec.id, preview: true }), mult: 1 }; refreshSheet(); $("#sheetHost .sheet").scrollTop = 0; },
   swap: t => {
     const c = S.rec.ctx, m = S.menu[c.ws] || {}, cc = Object.assign({}, m.c || {}); cc[c.date + "|" + c.k] = t.dataset.id;
-    put("menu", c.ws, { c: cc, flip: m.flip || {} }); closeSheet(); toast("Cambiado en el menú");
+    put("menu", c.ws, { c: cc, flip: m.flip || {}, sp: m.sp || {}, cp: m.cp || {} }); closeSheet(); toast("Cambiado en el menú");
   },
-  unswap: () => { const c = S.rec.ctx, m = S.menu[c.ws] || {}, cc = Object.assign({}, m.c || {}); delete cc[c.date + "|" + c.k]; put("menu", c.ws, { c: cc, flip: m.flip || {} }); closeSheet(); toast("Vuelve la receta del menú"); },
-  flip: t => { const ws = L.wstart(t.dataset.date), m = S.menu[ws] || {}, fl = Object.assign({}, m.flip || {}); if (fl[t.dataset.date]) delete fl[t.dataset.date]; else fl[t.dataset.date] = true; put("menu", ws, { c: m.c || {}, flip: fl }); },
+  unswap: () => { const c = S.rec.ctx, m = S.menu[c.ws] || {}, cc = Object.assign({}, m.c || {}); delete cc[c.date + "|" + c.k]; put("menu", c.ws, { c: cc, flip: m.flip || {}, sp: m.sp || {}, cp: m.cp || {} }); closeSheet(); toast("Vuelve la receta del menú"); },
+  flip: t => { const ws = L.wstart(t.dataset.date), m = S.menu[ws] || {}, fl = Object.assign({}, m.flip || {}); if (fl[t.dataset.date]) delete fl[t.dataset.date]; else fl[t.dataset.date] = true; put("menu", ws, { c: m.c || {}, flip: fl, sp: m.sp || {}, cp: m.cp || {} }); },
   mult: t => { S.rec.mult = +t.dataset.v; refreshSheet(); },
+  panOff: () => { panMarca("sp", true, "Hoy sin pan: 100 kcal más para salsa"); },
+  panOn: () => { panMarca("sp", false, "Vuelve el pan"); },
+  panPoner: () => { panMarca("cp", true, "Con pan: cantidades ajustadas"); },
+  panQuitar: () => { panMarca("cp", false, "Sin pan: vuelven las cantidades normales"); },
+  salMas: t => { const r = L.RX["a-salsas"], o = salHoy(), it = r.sal.filter(x => x[0] === t.dataset.v)[0]; if (!it) return; const { usado, tope } = salCuenta(r, o); if (salKc(it) > tope - usado) return; o.c[it[0]] = (o.c[it[0]] || 0) + 1; salGuardar(o); },
+  salMenos: t => { const o = salHoy(), k = t.dataset.v; if (!o.c[k]) return; o.c[k]--; if (!o.c[k]) delete o.c[k]; salGuardar(o); },
   apTog: t => { const k = t.dataset.v, s = S.rec.ap || []; const i = s.indexOf(k); if (i >= 0) s.splice(i, 1); else s.push(k); S.rec.ap = s; refreshSheet(); },
   fav: t => { const id = t.dataset.id, f = S.prefs.fav; if (f.includes(id)) f.splice(f.indexOf(id), 1); else { f.push(id); const n = S.prefs.no.indexOf(id); if (n >= 0) S.prefs.no.splice(n, 1); } savePrefs(); refreshSheet(); },
   nogusta: t => { const id = t.dataset.id, f = S.prefs.no; if (f.includes(id)) f.splice(f.indexOf(id), 1); else { f.push(id); const n = S.prefs.fav.indexOf(id); if (n >= 0) S.prefs.fav.splice(n, 1); toast("No volverá a salir en el menú"); } savePrefs(); refreshSheet(); },

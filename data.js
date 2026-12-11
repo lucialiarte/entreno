@@ -114,7 +114,8 @@ var ING = {
   ranchera: ["Salsa ranchera", "g", 402, 1.1, 5, 41.5, "despensa", "Salsa ranchera Alipende", "Salsa ranchera Hacendado"],
   mayo: ["Mayonesa", "g", 700, 1, 1.5, 76, "despensa", "Mayonesa Alipende", "Mayonesa Hacendado"],
   aliolilig: ["Alioli Alipende (Ahorramás)", "g", 399, 1.1, 7, 41, "despensa", "Alioli Alipende", "Alioli (el más ligero que haya)"],
-  alioli: ["Alioli Hacendado, casero o de bar", "g", 712, 1.1, 1.5, 78, "despensa", "Alioli", "Alioli Hacendado"]
+  alioli: ["Alioli Hacendado, casero o de bar", "g", 712, 1.1, 1.5, 78, "despensa", "Alioli", "Alioli Hacendado"],
+  tomfrito: ["Tomate frito", "g", 78, 1, 9.6, 3.7, "conserva", "Tomate frito Alipende", "Tomate frito Hacendado"]
 };
 
 /* Recetas por ración.
@@ -941,6 +942,7 @@ var RECETAS = [
     sal: [["soja", 15, "1 cucharada sopera"],
           ["mostaza", 15, "1 cucharada sopera (la clásica)"],
           ["ketchup", 15, "1 cucharada sopera"],
+          ["tomfrito", 15, "1 cucharada sopera"],
           ["modena", 15, "1 cucharada sopera"],
           ["bbq", 15, "1 cucharada sopera"],
           ["cremabal", 15, "1 cucharada sopera"],

@@ -90,19 +90,21 @@ var L = (function () {
     return t;
   }
 
+  /* Cantidades exactas, sin redondear: solo se quitan los decimales que deja la suma (0,1 como mucho). */
+  function nfmt(x) {
+    var r = Math.round(x * 10) / 10, p = String(Math.abs(r)).split(".");
+    return (r < 0 ? "-" : "") + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (p[1] ? "," + p[1] : "");
+  }
   function qtyTxt(key, q) {
     var g = ING[key]; if (!g) return String(q);
-    if (g[1] === "ud") { var n = Math.round(q * 10) / 10; if (key === "limon") n = Math.ceil(q); return (n % 1 ? String(n).replace(".", ",") : n) + (n === 1 ? " unidad" : " unidades"); }
-    if (g[1] === "ml") { if (q >= 1000) return (Math.round(q / 100) / 10 + "").replace(".", ",") + " L"; return Math.round(q / 10) * 10 + " ml"; }
-    if (q >= 1000) return (Math.round(q / 100) / 10 + "").replace(".", ",") + " kg";
-    return Math.max(5, Math.round(q / 5) * 5) + " g";
+    if (g[1] === "ud") return nfmt(q) + (q === 1 ? " unidad" : " unidades");
+    if (g[1] === "ml") return nfmt(q) + " ml";
+    return nfmt(q) + " g";
   }
   function compraTxt(key, q) {
     var g = ING[key];
-    if (g[1] === "g" && g[9]) { var n = Math.max(1, Math.ceil(q / g[9] - 0.15)); return n + " (unos " + qtyTxt(key, q) + ")"; }
-    if (g[1] === "ud") return String(Math.ceil(q - 0.01));
-    if (g[1] === "g" && q >= 1000) return qtyTxt(key, q);
-    if (g[1] === "g") return Math.ceil(q / 10) * 10 + " g";
+    if (g[1] === "g" && g[9]) { var n = Math.max(1, Math.ceil(q / g[9] - 0.15)); return nfmt(q) + " g (compra " + n + ")"; }
+    if (g[1] === "ud") { var c = Math.ceil(q - 0.01); return Math.abs(c - q) < 0.01 ? String(c) : c + " (usas " + nfmt(q) + ")"; }
     return qtyTxt(key, q);
   }
 
@@ -381,7 +383,7 @@ var L = (function () {
   function vasosObjetivo(tipo) { return 8 + (tipo === "gym" || tipo === "flag" ? 2 : 0) + (tipo === "partido" ? 3 : 0); }
 
   return { pad: pad, ds: ds, pd: pd, add: add, diff: diff, wday: wday, wstart: wstart, today: today, fmt: fmt, fmtLargo: fmtLargo, hm: hm, hstr: hstr,
-    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, panVar: panVar, conPanVar: conPanVar, macros: macros, qtyTxt: qtyTxt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp, especias: especias, enCasa: enCasa, alGuardar: alGuardar, corte: corte,
+    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, panVar: panVar, conPanVar: conPanVar, macros: macros, qtyTxt: qtyTxt, nfmt: nfmt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp, especias: especias, enCasa: enCasa, alGuardar: alGuardar, corte: corte,
     regla: regla, fase: fase, gyms: gyms, nextDia: nextDia, lastSets: lastSets, pista: pista, runHora: runHora, ritmo: ritmo, horasSueno: horasSueno, hace4: hace4,
     vasosObjetivo: vasosObjetivo, ordenE: ordenE };
 })();

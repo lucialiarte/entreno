@@ -351,7 +351,7 @@ function recetaHTML() {
   const { id, ctx, mult } = S.rec, r = L.RX[id], m = L.macros(r);
   const bid = r.base || id, fav = S.prefs.fav.includes(bid), no = S.prefs.no.includes(bid);
   const fz = f => { const n = /^vitro (\d)/.exec(f || ""), c = n ? (+n[1] >= 7 ? "fuerte" : +n[1] >= 5 ? "medio" : "bajo") : /fuerte|hervir/.test(f) ? "fuerte" : /medio/.test(f) ? "medio" : /bajo/.test(f) ? "bajo" : /horno/.test(f) ? "horno" : /micro/.test(f) ? "micro" : ""; return f && f !== "sin fuego" ? `<span class="fuego ${c}">${esc(vitroTxt(f))}</span>` : ""; };
-  const qt = (k, q) => k === "limon" ? (q < 0.3 ? "unas gotas" : q <= 0.5 ? "medio" : Math.ceil(q) + "") : L.qtyTxt(k, q);
+  const qt = (k, q) => k === "limon" ? (q < 0.25 ? "unas gotas" : ({ 0.25: "un cuarto", 0.5: "medio", 0.75: "tres cuartos" })[q] || L.nfmt(q)) : L.qtyTxt(k, q);
   let h = `<div class="rec-fig">${plato(r, 300)}</div>
     <div class="row mut small"><span>${esc(CAT_NOMBRE[r.cat] || "")}</span>${r.t ? `<span>· ${r.t} min</span>` : ""}${r.batch ? "<span>· se puede dejar hecho el domingo</span>" : ""}</div>
     <div class="mac"><div><b>${m.kcal}</b><span>kcal</span></div><div><b>${m.P} g</b><span>proteína</span></div><div><b>${m.H} g</b><span>hidratos</span></div><div><b>${m.G} g</b><span>grasa</span></div></div>
@@ -424,15 +424,29 @@ function guardarHTML(w, items) {
   const cm = x => Math.round(x / 4);
   const yJunta = a => a.length > 1 ? a.slice(0, -1).join(", ") + " y " + a[a.length - 1] : a.join("");
   const trozos = o => yJunta(Object.keys(o).map(Number).sort((a, b) => b - a).map((x, i) => `${o[x]} ${o[x] === 1 ? "trozo" : "trozos"} de ${x} g${i === 0 ? ` (unos ${cm(x)} cm de barra)` : ` (${cm(x)} cm)`}`));
-  const grupo = (lista, fin) => { let out = "", act = null; lista.forEach(b => { if (b.nombre !== act) { if (act) out += "</ul>"; act = b.nombre; out += `<p style="margin:10px 0 2px"><b>${esc(b.nombre)}</b></p><ul style="margin:0;padding-left:20px">`; } out += `<li style="margin:4px 0"><b>${b.g} g</b> ${esc(b.corte)} · ${esc(b.receta)}${b.raciones > 1 ? ` (${b.raciones} raciones)` : ""} · <span class="mut">${fin(b)}</span></li>`; }); return out + (act ? "</ul>" : ""); };
-  let h = `<div class="card"><h3>Al volver de la compra</h3><p class="mut small" style="margin:0 0 8px">Qué congelar, en qué cantidades y cómo cortarlo, según el menú de esta semana. ¿Qué día compras?</p>
-    <div class="chips">${[["vie", "viernes"], ["sab", "sábado"], ["dom", "domingo"]].map(([v, n]) => `<button class="chip${v === dia ? " on" : ""}" data-a="diaCompra" data-v="${v}">${n}</button>`).join("")}</div>`;
-  if (g.congelar.length) h += `<h4 style="margin:14px 0 4px">Al congelador, ya cortado</h4>
-    <p class="small" style="margin:0">Una bolsa por comida, con lo que pone cada línea (pesado en crudo). Escribe en la bolsa qué es y el día, quita el aire y congélala plana: así se descongela en una noche. Descongela siempre en la nevera, nunca fuera.</p>
-    ${grupo(g.congelar, b => b.bocata ? `para el bocata del ${dn(b.bocata)}, que haces el ${dn(b.dia)} por la noche: pásala a la nevera el ${dn(b.dia)} por la mañana` : `para el ${dn(b.dia)}: pásala a la nevera el ${dn(b.antes)} por la noche`)}`;
-  if (g.nevera.length) h += `<h4 style="margin:14px 0 4px">A la nevera, sin congelar</h4>
-    <p class="small" style="margin:0">Lo que vas a cocinar en los próximos días: el pollo y la carne picada aguantan crudos 2 días en la nevera, y el resto de la carne, 3. Ponla en la balda de abajo, que es la más fría, y córtala ya si quieres.</p>
-    ${grupo(g.nevera, b => b.bocata ? `para el bocata del ${dn(b.bocata)}, que haces el ${dn(b.dia)} por la noche` : `para el ${dn(b.dia)}`)}`;
+  const fin = b => b.bocata ? `bocata del ${dn(b.bocata)} (lo preparas el ${dn(b.dia)} por la noche)` : `para el ${dn(b.dia)}`;
+  const saca = b => b.bocata ? `pásala a la nevera el ${dn(b.dia)} por la mañana` : `pásala a la nevera el ${dn(b.antes)} por la noche`;
+  const linea = (b, cong) => `<li style="margin:4px 0"><b>${L.nfmt(b.g)} g</b> ${esc(b.corte)} · ${esc(b.receta)}${b.raciones > 1 ? ` (${b.raciones} raciones)` : ""} · <span class="mut">${fin(b)}${cong ? `: ${saca(b)}` : ""}</span></li>`;
+  const sum = l => l.reduce((t, b) => t + b.g, 0);
+  const prods = {};
+  g.nevera.forEach(b => (prods[b.nombre] = prods[b.nombre] || { n: [], c: [] }).n.push(b));
+  g.congelar.forEach(b => (prods[b.nombre] = prods[b.nombre] || { n: [], c: [] }).c.push(b));
+  let h = `<div class="card"><h3>Al volver de la compra</h3>
+    <p style="margin:0 0 6px"><b>¿Qué día haces la compra?</b></p>
+    <div class="chips">${[["vie", "viernes"], ["sab", "sábado"], ["dom", "domingo"]].map(([v, n]) => `<button class="chip${v === dia ? " on" : ""}" data-a="diaCompra" data-v="${v}">${n}</button>`).join("")}</div>
+    <p class="mut small" style="margin:6px 0 0">Márcalo una vez y se queda guardado. Sirve para contar cuántos días tiene que aguantar cada cosa en la nevera hasta que la cocinas: cuanto antes compres, más hay que congelar.</p>`;
+  const nombres = Object.keys(prods).sort((x, y) => x.localeCompare(y, "es"));
+  if (nombres.length) {
+    h += `<h4 style="margin:16px 0 4px">La carne: cuánto a la nevera y cuánto al congelador</h4>
+    <p class="small" style="margin:0">La carne cruda aguanta poco en la nevera: el pollo, la carne picada y las salchichas, 2 días desde que la compras; el resto, 3. Por eso, de cada paquete dejas en la nevera solo lo que vas a cocinar en esos días, y el resto lo congelas ya repartido: una bolsa por comida, para sacar la noche antes solo la que toca.</p>`;
+    nombres.forEach(nm => {
+      const p = prods[nm], tn = sum(p.n), tc = sum(p.c);
+      h += `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px"><p style="margin:0"><b>${esc(nm)}</b>: compras ${L.nfmt(tn + tc)} g</p>
+        <p style="margin:6px 0 0"><b>A la nevera: ${tn ? L.nfmt(tn) + " g" : "nada"}</b>${tn ? "" : " (todo es para más adelante)"}</p>${tn ? `<ul style="margin:0;padding-left:20px">${p.n.map(b => linea(b, false)).join("")}</ul>` : ""}
+        <p style="margin:6px 0 0"><b>Al congelador: ${tc ? `${L.nfmt(tc)} g, en ${p.c.length} ${p.c.length === 1 ? "bolsa" : "bolsas"}` : "nada"}</b>${tc ? "" : " (todo lo cocinas en los próximos días)"}</p>${tc ? `<ul style="margin:0;padding-left:20px">${p.c.map(b => linea(b, true)).join("")}</ul>` : ""}</div>`;
+    });
+    h += `<p class="small" style="margin:12px 0 0">Si el paquete trae más de lo que pone aquí, lo que sobre, al congelador en bolsas de una ración (unos 150 g): te sirve para otra semana. Cada bolsa, cerrada, con qué es y el día escritos con rotulador, sin aire y plana, que así se descongela en una noche. Descongela siempre en la nevera, nunca fuera.</p>`;
+  }
   const pf = Object.keys(g.panFuera).length, pc = Object.keys(g.panCong).length;
   if (pf || pc) h += `<h4 style="margin:14px 0 4px">El pan</h4><p class="small" style="margin:0">${pc ? `Córtalo en trozos y congélalos en una bolsa: ${trozos(g.panCong)}. Sácalo la noche antes o tuéstalo congelado. ` : ""}${pf ? `Deja fuera, para el día de la compra y el siguiente: ${trozos(g.panFuera)}.` : ""}</p>`;
   const fv = items.filter(i => GUARDAR[i.key]);

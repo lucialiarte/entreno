@@ -323,12 +323,34 @@ function panBoton(r, ctx) {
   else if (L.conPanVar(r.base || r.id)) b = `<button class="btn ghost sm" data-a="panPoner">Ponerle pan · ajusta las cantidades</button>`;
   return b ? `<div class="row" style="margin:12px 0 0">${b}</div>` : "";
 }
+/* Fuego en números de la vitro de inducción (1-9) */
+const VITRO = { "hervir": "vitro 9 (hasta que hierva)", "fuego fuerte": "vitro 7-8", "fuego medio-fuerte": "vitro 6-7", "fuego medio": "vitro 5-6", "fuego medio-bajo": "vitro 4", "fuego bajo": "vitro 3", "micro": "micro, potencia máxima" };
+function vitroTxt(f) { const m = /^hervir y (\d)$/.exec(f); return m ? `vitro 9 hasta que hierva → ${m[1]}` : VITRO[f] || f; }
+const CRUDO = ["pollo", "pechuga", "filete", "lomo", "solomillo", "ternera", "picada", "contramuslo", "ternguiso", "salchi", "pasta", "arroz", "patata", "nnoquis", "boniato"];
+function antesHTML(r, mult) {
+  const li = [], horno = r.p.map(p => /horno (\d+)/.exec(p[1] || "")).find(Boolean);
+  if (horno) li.push(`Enciende el horno a ${horno[1]} °C, con calor arriba y abajo, unos 10 minutos antes de meter nada, y pon la rejilla en el centro. Si usas el modo con ventilador, pon 20 grados menos.`);
+  if (r.p.some(p => /fuego|hervir|vitro/.test(p[1] || "") && p[1] !== "sin fuego")) li.push("Los números del fuego son los de tu vitro de inducción, del 1 al 9. Usa sartenes y ollas que valgan para inducción (si se les pega un imán en la base, valen). Calienta muy rápido: en 1 minuto la sartén ya está caliente, así que ten todo cortado antes de empezar y no la dejes vacía al 9.");
+  if (r.i.some(it => CRUDO.includes(it[0]))) li.push("Pesa la carne, la pasta, el arroz y la patata en crudo, antes de cocinarlos.");
+  if (mult > 1) li.push(`Estás viendo ${mult} raciones: los gramos de la lista ya están multiplicados, pero los que salen en los pasos son de 1 ración.`);
+  if (r.batch) li.push("Si lo dejas hecho el domingo: cada ración en su táper, la del primer día a la nevera y la otra al congelador (pásala a la nevera la noche antes de comerla).");
+  return li.length ? `<div class="card"><h3>Antes de empezar</h3><ul style="margin:0;padding-left:20px">${li.map(x => `<li style="margin:4px 0">${esc(x)}</li>`).join("")}</ul></div>` : "";
+}
+function tecHTML(r) {
+  const ks = (r.tec || []).filter(k => TEC[k]); if (!ks.length) return "";
+  return `<div class="card"><h3>Cómo se hace</h3><p class="mut small" style="margin:0 0 6px">Toca para ver la explicación.</p>${ks.map(k => `<details style="border-top:1px solid var(--soft);padding:2px 0"><summary style="font-weight:600;cursor:pointer;min-height:40px;display:flex;align-items:center">${esc(TEC[k][0])}</summary><p style="margin:0 0 10px">${esc(TEC[k][1])}</p></details>`).join("")}</div>`;
+}
+function espTxt(r) {
+  const n = L.especias(r).map(e => e[2]);
+  if (!n.length) return "Sal y especias";
+  return cap(n.length === 1 ? n[0] : n.slice(0, -1).join(", ") + " y " + n[n.length - 1]);
+}
 function recetaHTML() {
   if (L.RX[S.rec.id].sal) return salsasHTML();
   if (L.RX[S.rec.id].ap) return aperitivoHTML();
   const { id, ctx, mult } = S.rec, r = L.RX[id], m = L.macros(r);
   const bid = r.base || id, fav = S.prefs.fav.includes(bid), no = S.prefs.no.includes(bid);
-  const fz = f => { const c = /fuerte/.test(f) ? "fuerte" : /medio/.test(f) ? "medio" : /bajo/.test(f) ? "bajo" : /horno/.test(f) ? "horno" : /micro/.test(f) ? "micro" : ""; return f && f !== "sin fuego" ? `<span class="fuego ${c}">${esc(f)}</span>` : ""; };
+  const fz = f => { const n = /^vitro (\d)/.exec(f || ""), c = n ? (+n[1] >= 7 ? "fuerte" : +n[1] >= 5 ? "medio" : "bajo") : /fuerte|hervir/.test(f) ? "fuerte" : /medio/.test(f) ? "medio" : /bajo/.test(f) ? "bajo" : /horno/.test(f) ? "horno" : /micro/.test(f) ? "micro" : ""; return f && f !== "sin fuego" ? `<span class="fuego ${c}">${esc(vitroTxt(f))}</span>` : ""; };
   const qt = (k, q) => k === "limon" ? (q < 0.3 ? "unas gotas" : q <= 0.5 ? "medio" : Math.ceil(q) + "") : L.qtyTxt(k, q);
   let h = `<div class="rec-fig">${plato(r, 300)}</div>
     <div class="row mut small"><span>${esc(CAT_NOMBRE[r.cat] || "")}</span>${r.t ? `<span>· ${r.t} min</span>` : ""}${r.batch ? "<span>· se puede dejar hecho el domingo</span>" : ""}</div>
@@ -337,8 +359,8 @@ function recetaHTML() {
     ${panBoton(r, ctx)}<div class="row" style="margin:12px 0"><button class="btn ${fav ? "" : "ghost"} sm" data-a="fav" data-id="${bid}">${fav ? "♥ Me encanta" : "♡ Me encanta"}</button><button class="btn ${no ? "" : "ghost"} sm" data-a="nogusta" data-id="${bid}">${no ? "No me gusta (no saldrá)" : "No me gusta"}</button></div>
     <div class="card"><div class="row" style="justify-content:space-between"><h3>Ingredientes</h3></div>
     <div class="chips" aria-label="Raciones">${[1, 2, 3, 4, 6].map(n => `<button class="chip${n === mult ? " on" : ""}" data-a="mult" data-v="${n}">${n} ${n === 1 ? "ración" : "raciones"}</button>`).join("")}</div>
-    <ul class="ing">${r.i.map(it => `<li><span>${esc(ING[it[0]][0])}</span><b>${esc(qt(it[0], it[1] * mult))}</b></li>`).join("")}<li><span class="mut">Sal, especias, ajo y vinagre</span><b class="mut">al gusto</b></li></ul><button class="btn ghost sm" style="margin-top:6px" data-a="rec" data-id="a-salsas">¿Le echas salsa? Apúntala ›</button></div>
-    <div class="card"><h3>Paso a paso</h3><ol class="steps">${r.p.map(p => `<li><div>${fz(p[1])}${p[2] ? `<span class="mut tiny">${num(p[2])} min</span>` : ""}<div>${esc(p[0])}</div></div></li>`).join("")}</ol>${r.nota ? `<p class="pista">${esc(r.nota)}</p>` : ""}</div>`;
+    <ul class="ing">${r.i.map(it => `<li><span>${esc(ING[it[0]][0])}</span><b>${esc(qt(it[0], it[1] * mult))}</b></li>`).join("")}<li><span class="mut" style="flex:1;min-width:0">${esc(espTxt(r))}</span><b class="mut" style="flex:none;margin-left:10px">al gusto</b></li></ul><button class="btn ghost sm" style="margin-top:6px" data-a="rec" data-id="a-salsas">¿Le echas salsa? Apúntala ›</button></div>
+    ${antesHTML(r, mult)}<div class="card"><h3>Paso a paso</h3><ol class="steps">${r.p.map(p => `<li><div>${fz(p[1])}${p[2] ? `<span class="mut tiny">${num(p[2])} min</span>` : ""}<div>${esc(p[0])}</div></div></li>`).join("")}</ol>${r.nota ? `<p class="pista">${esc(r.nota)}</p>` : ""}</div>${tecHTML(r)}`;
   if (ctx) {
     h += `<div class="card"><h3>¿Hoy no te apetece?</h3>${ctx.preview ? `<button class="btn wide" style="margin:4px 0 12px" data-a="swap" data-id="${esc(r.base || id)}">Cambiar por esta</button><p class="mut small" style="margin:0 0 6px">O por una de estas:</p>` : `<p class="mut small" style="margin:0 0 6px">Cámbiala por una de estas para ese día:</p>`}${(ctx.alts || []).map(a => { const ra = L.RX[a], ma = L.macros(ra); return `<div class="item"><div class="grow"><b>${esc(ra.n)}</b><div class="mut small">${ma.kcal} kcal · ${ma.P} g proteína</div></div><button class="btn ghost sm" data-a="verAlt" data-id="${a}">Ver</button><button class="btn sm" data-a="swap" data-id="${a}">Cambiar</button></div>`; }).join("")}
       <button class="btn ghost wide" style="margin-top:10px" data-a="otraRec">${S.rec.todas ? "Ocultar las demás recetas" : "Elegir cualquier otra receta"}</button>
@@ -380,20 +402,47 @@ V.compra = () => {
   const txt = L.whatsapp(items, tengo, falta, ws);
   $("#subtitle").textContent = "Las cantidades son solo para ti.";
   let h = chipsSemanas(S.cw, "cw");
-  h += `<div class="card"><p style="margin:0">${L.add(ws, -1) < L.today() ? "Esta semana ya ha empezado: compra lo que te falte." : `Compra antes del <b>domingo ${L.pd(L.add(ws, -1)).getDate()}</b>, que es cuando cocinas para la semana.`} Marca lo que ya tienes en casa y no saldrá en el WhatsApp.</p>
+  h += `<div class="card"><p style="margin:0">${L.add(ws, -1) < L.today() ? "Esta semana ya ha empezado: compra lo que te falte." : `Compra antes del <b>domingo ${L.pd(L.add(ws, -1)).getDate()}</b>, que es cuando cocinas para la semana.`} Marca lo que ya tienes en casa y no saldrá en el WhatsApp. Al final tienes qué congelar al volver, cómo cortarlo y dónde guardar cada cosa.</p>
     <div class="row" style="margin-top:12px"><a class="btn" style="background:#1fa855" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="btn ghost" data-a="copiar">Copiar lista</button></div>
     <textarea id="copyBox" readonly hidden style="margin-top:10px">${esc(txt)}</textarea></div>`;
   CATS_COMPRA.forEach(([c, nombre]) => {
     const its = items.filter(i => i.cat === c); if (!its.length) return;
-    h += `<div class="card"><h3>${esc(nombre)}</h3>${c === "despensa" ? `<p class="mut small" style="margin:0 0 4px">Doy por hecho que lo tienes. Desmárcalo si se te ha acabado.</p>` : ""}`;
+    h += `<div class="card"><h3>${esc(nombre)}</h3>${c === "despensa" ? `<p class="mut small" style="margin:0 0 4px">Doy por hecho que lo tienes. Desmárcalo si se te ha acabado.</p>` : c === "especias" ? `<p class="mut small" style="margin:0 0 4px">Las que usan las recetas de esta semana. Doy por hecho que las tienes: desmarca las que se te hayan acabado y saldrán en el WhatsApp.</p>` : ""}`;
     its.forEach(i => {
-      const have = c === "despensa" ? !falta[i.key] : !!tengo[i.key];
-      h += `<label class="buy${have ? " done" : ""}"><input type="checkbox" data-ck="${i.key}" data-desp="${c === "despensa" ? 1 : 0}"${have ? " checked" : ""} aria-label="Ya tengo ${esc(i.nombre)}"><div><div class="row" style="justify-content:space-between;gap:6px"><span class="p1">${esc(i.aho)}</span><span class="q">${esc(i.txt)}</span></div><div class="mut tiny">Mercadona: ${esc(i.mer)}</div></div></label>`;
+      const have = L.enCasa(c) ? !falta[i.key] : !!tengo[i.key];
+      h += `<label class="buy${have ? " done" : ""}"><input type="checkbox" data-ck="${i.key}" data-desp="${L.enCasa(c) ? 1 : 0}"${have ? " checked" : ""} aria-label="Ya tengo ${esc(i.nombre)}"><div><div class="row" style="justify-content:space-between;gap:6px"><span class="p1">${esc(i.aho)}</span><span class="q">${esc(i.txt)}</span></div><div class="mut tiny">Mercadona: ${esc(i.mer)}</div></div></label>`;
     });
     h += `</div>`;
   });
-  return h;
+  return h + guardarHTML(w, items);
 };
+
+/* Al volver de la compra: qué congelar, en qué cantidades y cómo cortarlo */
+const EMBUTIDOS = ["jamon", "taquitos", "pavo", "york", "lomoemb", "mortadela", "chorizo", "fuet", "quesol", "burgos", "mozza", "burrata"];
+function guardarHTML(w, items) {
+  const dia = S.prefs.compraDia || "vie", g = L.alGuardar(w, dia), dn = x => L.DIAS[L.wday(x)];
+  const cm = x => Math.round(x / 4);
+  const yJunta = a => a.length > 1 ? a.slice(0, -1).join(", ") + " y " + a[a.length - 1] : a.join("");
+  const trozos = o => yJunta(Object.keys(o).map(Number).sort((a, b) => b - a).map((x, i) => `${o[x]} ${o[x] === 1 ? "trozo" : "trozos"} de ${x} g${i === 0 ? ` (unos ${cm(x)} cm de barra)` : ` (${cm(x)} cm)`}`));
+  const grupo = (lista, fin) => { let out = "", act = null; lista.forEach(b => { if (b.nombre !== act) { if (act) out += "</ul>"; act = b.nombre; out += `<p style="margin:10px 0 2px"><b>${esc(b.nombre)}</b></p><ul style="margin:0;padding-left:20px">`; } out += `<li style="margin:4px 0"><b>${b.g} g</b> ${esc(b.corte)} · ${esc(b.receta)}${b.raciones > 1 ? ` (${b.raciones} raciones)` : ""} · <span class="mut">${fin(b)}</span></li>`; }); return out + (act ? "</ul>" : ""); };
+  let h = `<div class="card"><h3>Al volver de la compra</h3><p class="mut small" style="margin:0 0 8px">Qué congelar, en qué cantidades y cómo cortarlo, según el menú de esta semana. ¿Qué día compras?</p>
+    <div class="chips">${[["vie", "viernes"], ["sab", "sábado"], ["dom", "domingo"]].map(([v, n]) => `<button class="chip${v === dia ? " on" : ""}" data-a="diaCompra" data-v="${v}">${n}</button>`).join("")}</div>`;
+  if (g.congelar.length) h += `<h4 style="margin:14px 0 4px">Al congelador, ya cortado</h4>
+    <p class="small" style="margin:0">Una bolsa por comida, con lo que pone cada línea (pesado en crudo). Escribe en la bolsa qué es y el día, quita el aire y congélala plana: así se descongela en una noche. Descongela siempre en la nevera, nunca fuera.</p>
+    ${grupo(g.congelar, b => b.bocata ? `para el bocata del ${dn(b.bocata)}, que haces el ${dn(b.dia)} por la noche: pásala a la nevera el ${dn(b.dia)} por la mañana` : `para el ${dn(b.dia)}: pásala a la nevera el ${dn(b.antes)} por la noche`)}`;
+  if (g.nevera.length) h += `<h4 style="margin:14px 0 4px">A la nevera, sin congelar</h4>
+    <p class="small" style="margin:0">Lo que vas a cocinar en los próximos días: el pollo y la carne picada aguantan crudos 2 días en la nevera, y el resto de la carne, 3. Ponla en la balda de abajo, que es la más fría, y córtala ya si quieres.</p>
+    ${grupo(g.nevera, b => b.bocata ? `para el bocata del ${dn(b.bocata)}, que haces el ${dn(b.dia)} por la noche` : `para el ${dn(b.dia)}`)}`;
+  const pf = Object.keys(g.panFuera).length, pc = Object.keys(g.panCong).length;
+  if (pf || pc) h += `<h4 style="margin:14px 0 4px">El pan</h4><p class="small" style="margin:0">${pc ? `Córtalo en trozos y congélalos en una bolsa: ${trozos(g.panCong)}. Sácalo la noche antes o tuéstalo congelado. ` : ""}${pf ? `Deja fuera, para el día de la compra y el siguiente: ${trozos(g.panFuera)}.` : ""}</p>`;
+  const fv = items.filter(i => GUARDAR[i.key]);
+  if (fv.length) h += `<h4 style="margin:14px 0 4px">Fruta y verdura: dónde se guarda</h4><ul style="margin:0;padding-left:20px">${fv.map(i => `<li style="margin:4px 0"><b>${esc(i.nombre)}</b>: ${esc(GUARDAR[i.key])}</li>`).join("")}</ul>`;
+  const otros = [];
+  if (items.some(i => EMBUTIDOS.includes(i.key))) otros.push("Embutidos y quesos envasados: a la nevera. Cerrados aguantan hasta la fecha del paquete; una vez abiertos, el pavo, el jamón cocido, el queso fresco y la mozzarella duran 3-4 días, así que abre un paquete cada vez. El fuet y el chorizo, envueltos en film, aguantan semanas.");
+  if (items.some(i => i.cat === "congelado")) otros.push("Los congelados (guisantes, espinacas, frutos rojos), directos al congelador nada más llegar.");
+  if (otros.length) h += `<h4 style="margin:14px 0 4px">Lo demás</h4><ul style="margin:0;padding-left:20px">${otros.map(x => `<li style="margin:4px 0">${esc(x)}</li>`).join("")}</ul>`;
+  return h + `</div>`;
+}
 
 V.agua = () => {
   const hoy = L.today(), d = dayOf(hoy), obj = L.vasosObjetivo(d.tipo), v = (S.agua[hoy] && S.agua[hoy].vasos) || 0;
@@ -722,6 +771,7 @@ const A = {
   nogusta: t => { const id = t.dataset.id, f = S.prefs.no; if (f.includes(id)) f.splice(f.indexOf(id), 1); else { f.push(id); const n = S.prefs.fav.indexOf(id); if (n >= 0) S.prefs.fav.splice(n, 1); toast("No volverá a salir en el menú"); } savePrefs(); refreshSheet(); },
   wk: t => { S.wk = +t.dataset.i; render(); window.scrollTo(0, 0); },
   cw: t => { S.cw = +t.dataset.i; render(); },
+  diaCompra: t => { S.prefs.compraDia = t.dataset.v; savePrefs(); render(); },
   recCat: t => { S.recCat = t.dataset.v; render(); },
   otraRec: () => { S.rec.todas = !S.rec.todas; refreshSheet(); },
   swCat: t => { S.rec.swCat = t.dataset.v; S.rec.q = ""; const l = $("#swList"); if (l) { l.innerHTML = listaSwap(); const qi = $("#swQ"); if (qi) qi.value = ""; document.querySelectorAll('[data-a="swCat"]').forEach(b => b.classList.toggle("on", b.dataset.v === t.dataset.v)); } },

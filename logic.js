@@ -215,22 +215,86 @@ var L = (function () {
   }
 
   /* ---------- COMPRA ---------- */
+  function especias(r) {
+    if (!r || !r.p || typeof ESPECIAS === "undefined") return [];
+    var t = r.p.map(function (p) { return p[0]; }).join(" \n ").toLowerCase();
+    return ESPECIAS.filter(function (e) { return e[3].test(t); });
+  }
   function compra(week) {
-    var tot = {};
+    var tot = {}, esp = {};
     week.dias.forEach(function (d) { d.slots.forEach(function (s) {
       if (!s.rid || s.libre) return; var r = RX[s.rid]; if (!r) return;
       r.i.forEach(function (it) { tot[it[0]] = (tot[it[0]] || 0) + it[1]; });
+      especias(r).forEach(function (e) { (esp[e[0]] = esp[e[0]] || {})[r.base || s.rid] = 1; });
     }); });
     var items = Object.keys(tot).map(function (k) { var g = ING[k]; return { key: k, q: tot[k], txt: compraTxt(k, tot[k]), nombre: g[0], cat: g[6], aho: g[7], mer: g[8] }; });
+    if (typeof ESPECIAS !== "undefined") ESPECIAS.forEach(function (e) {
+      if (!esp[e[0]]) return; var n = Object.keys(esp[e[0]]).length;
+      items.push({ key: e[0], q: n, txt: "en " + n + (n === 1 ? " receta" : " recetas"), nombre: e[1], cat: "especias", aho: e[4], mer: e[5] });
+    });
     var orden = {}; CATS_COMPRA.forEach(function (c, i) { orden[c[0]] = i; });
     items.sort(function (a, b) { return orden[a.cat] - orden[b.cat] || a.nombre.localeCompare(b.nombre, "es"); });
     return items;
   }
+  /* ---------- AL VOLVER DE LA COMPRA ---------- */
+  // carne cruda: [días que aguanta en la nevera, palabras con que la nombran los pasos, corte si los pasos no lo dicen]
+  var CARNE = {
+    pollo: [2, /pollo|pechuga|filete/, "en filetes, como vienen"],
+    pechuga: [2, /pollo|pechuga/, "entera, sin cortar"],
+    contramuslo: [2, /contramuslo|pollo/, "en trozos de 3 cm"],
+    picada: [2, null, "aplastada fina dentro de la bolsa (así se descongela antes)"],
+    ternera: [2, null, "aplastada fina dentro de la bolsa (así se descongela antes)"],
+    salchi: [2, null, "enteras"],
+    filete: [3, /ternera|filete/, "en filetes, como vienen"],
+    lomo: [3, /lomo/, "en filetes, como vienen"],
+    solomillo: [3, /solomillo/, "entero"],
+    ternguiso: [3, /ternera|carne/, "en tacos, como vienen"]
+  };
+  var CORTE_RX = /(entera|entero|en libro|medallones|tacos|tiras|dados|daditos|trozos)( muy finas| finas| finos| gordos)?( de [\d,]+(?:-[\d,]+)? cm)?/;
+  function corte(r, key) {
+    var c = CARNE[key]; if (!c[1]) return c[2];
+    var fr = r.p.map(function (p) { return p[0]; }).join(". ").toLowerCase().split(/[.;:]\s+/);
+    for (var i = 0; i < fr.length; i++) {
+      if (!c[1].test(fr[i]) || /c[oó]rtal[oa]s?\b|desm[ií]gal/.test(fr[i])) continue;   // lo que se corta ya hecho no cuenta
+      var m = CORTE_RX.exec(fr[i]); if (!m) continue;
+      if (m[1] === "entera") return "entera, sin cortar";
+      if (m[1] === "entero") return "entero";
+      if (m[1] === "en libro") return "entera o en filetes gordos (la abrirás en libro)";
+      return "en " + m[1] + (m[2] || "") + (m[3] || "");
+    }
+    return c[2];
+  }
+  var DIA_COMPRA = { vie: -3, sab: -2, dom: -1 };
+  function alGuardar(week, dia) {
+    var d0 = add(week.ws, DIA_COMPRA[dia] != null ? DIA_COMPRA[dia] : -3), bolsas = {}, pan = [];
+    week.dias.forEach(function (dd, di) { dd.slots.forEach(function (s) {
+      if (!s.rid || s.libre) return; var r = RX[s.rid]; if (!r) return;
+      // lo que se cocina el domingo, ese día; el bocata, la noche antes; lo demás, el mismo día
+      var cocina = di < 5 && r.batch ? add(week.ws, -1) : s.k === "bocata" ? add(dd.date, -1) : dd.date;
+      r.i.forEach(function (it) {
+        if (it[0] === "pan") pan.push({ g: it[1], dia: dd.date });
+        if (!CARNE[it[0]]) return;
+        var ct = corte(r, it[0]), id = r.base || s.rid, k = it[0] + "|" + cocina + "|" + id + "|" + ct;
+        if (!bolsas[k]) bolsas[k] = { key: it[0], nombre: ING[it[0]][7], g: 0, corte: ct, dia: cocina, receta: RX[id].n, raciones: 0, bocata: s.k === "bocata" ? dd.date : null };
+        bolsas[k].g += it[1]; bolsas[k].raciones++;
+      });
+    }); });
+    var congelar = [], nevera = [];
+    Object.keys(bolsas).forEach(function (k) { var b = bolsas[k]; b.antes = add(b.dia, -1); (diff(d0, b.dia) <= CARNE[b.key][0] ? nevera : congelar).push(b); });
+    var ord = function (a, b) { return a.nombre.localeCompare(b.nombre, "es") || (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0); };
+    congelar.sort(ord); nevera.sort(ord);
+    var panFuera = {}, panCong = {};   // pan: lo de ese día y el siguiente, fuera; el resto, congelado en trozos
+    pan.forEach(function (p) { var t = diff(d0, p.dia) <= 1 ? panFuera : panCong; t[p.g] = (t[p.g] || 0) + 1; });
+    return { d0: d0, congelar: congelar, nevera: nevera, panFuera: panFuera, panCong: panCong };
+  }
+
+  /* Despensa y especias: se da por hecho que están en casa; ella desmarca lo que se acaba. */
+  function enCasa(cat) { return cat === "despensa" || cat === "especias"; }
   function whatsapp(items, tengo, falta, ws) {
     var lines = ["Compra Ahorramás · semana del " + fmt(ws)];
     items.forEach(function (it) {
-      var have = it.cat === "despensa" ? !falta[it.key] : !!tengo[it.key];
-      if (!have) lines.push("- " + it.nombre + ": " + it.txt);
+      var have = enCasa(it.cat) ? !falta[it.key] : !!tengo[it.key];
+      if (!have) lines.push("- " + it.nombre + (it.cat === "especias" ? "" : ": " + it.txt));
     });
     return lines.join("\n");
   }
@@ -317,7 +381,7 @@ var L = (function () {
   function vasosObjetivo(tipo) { return 8 + (tipo === "gym" || tipo === "flag" ? 2 : 0) + (tipo === "partido" ? 3 : 0); }
 
   return { pad: pad, ds: ds, pd: pd, add: add, diff: diff, wday: wday, wstart: wstart, today: today, fmt: fmt, fmtLargo: fmtLargo, hm: hm, hstr: hstr,
-    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, panVar: panVar, conPanVar: conPanVar, macros: macros, qtyTxt: qtyTxt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp,
+    DIAS: DIAS, DCORTO: DCORTO, MESES: MESES, RX: RX, panVar: panVar, conPanVar: conPanVar, macros: macros, qtyTxt: qtyTxt, tipoDia: tipoDia, genWeek: genWeek, compra: compra, whatsapp: whatsapp, especias: especias, enCasa: enCasa, alGuardar: alGuardar, corte: corte,
     regla: regla, fase: fase, gyms: gyms, nextDia: nextDia, lastSets: lastSets, pista: pista, runHora: runHora, ritmo: ritmo, horasSueno: horasSueno, hace4: hace4,
     vasosObjetivo: vasosObjetivo, ordenE: ordenE };
 })();

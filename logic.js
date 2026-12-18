@@ -114,6 +114,11 @@ var L = (function () {
     var w = wday(date); return w === 1 || w === 3 ? "flag" : w >= 5 ? "descanso" : "gym";
   }
   var ANCLA = "2026-12-07", MEMO = {};
+  /* Desde esta semana: platos parecidos separados, sin batido al salir del flag y cena del flag completa y rápida.
+     Las semanas anteriores se quedan como estaban (son las que ya viste y compraste). */
+  var VARIEDAD_DESDE = "2026-12-21";
+  var FAM_BASE = { pasta: 1, arroz: 1 };   // estas solo no pueden ir en días seguidos; el resto, 2 días de separación
+  var FAM_MAX = { crema: 3, gazpacho: 2, wrap: 2, ensalada: 2, empanado: 2, huevo: 3, legumbre: 3, noquis: 2, sandwich: 2, pure: 1, pasta: 4, arroz: 4 };
   function semanaPrevia(ws, ctx) {
     var key = ws + "|" + (ctx.no || []).join(",") + "|" + (ctx.fav || []).join(",") + "|" + JSON.stringify(ctx.partidos || {});
     if (!MEMO[key]) MEMO[key] = genWeek(ws, { fav: ctx.fav, no: ctx.no, partidos: ctx.partidos, diaGym: {}, cambios: {}, flip: {}, runHora: ctx.runHora });
@@ -122,6 +127,21 @@ var L = (function () {
   function genWeek(ws, ctx) {
     ctx = ctx || {}; var no = {}, fav = {}; (ctx.no || []).forEach(function (x) { no[x] = 1; }); (ctx.fav || []).forEach(function (x) { fav[x] = 1; });
     var r = rng(hash("lucia-" + ws)); var used = {}; var count = {}, gcount = {}, prev = {}, pw = null;
+    var NUEVO = ws >= VARIEDAD_DESDE, famDia = [{}, {}, {}, {}, {}, {}, {}], famN = {}, marcados = {}, dAct = null;
+    var famsDe = function (id) { var x = RX[id]; return (x && typeof FAMILIAS !== "undefined" && FAMILIAS[x.base || id]) || []; };
+    var marcaFam = function (id, d) {
+      if (!NUEVO || !id || d == null || marcados[d + "|" + id]) return; marcados[d + "|" + id] = 1;
+      famsDe(id).forEach(function (f) { famDia[d][f] = 1; famN[f] = (famN[f] || 0) + 1; });
+    };
+    var famOk = function (x, d, holgura) {
+      var fs = famsDe(x.id);
+      for (var i = 0; i < fs.length; i++) {
+        var f = fs[i]; if (holgura < 2 && FAM_MAX[f] && (famN[f] || 0) >= FAM_MAX[f]) return false;
+        var lejos = Math.max(0, (FAM_BASE[f] ? 1 : 2) - holgura);
+        for (var j = Math.max(0, d - lejos); j <= Math.min(6, d + lejos); j++) if (famDia[j][f]) return false;
+      }
+      return true;
+    };
     /* para no repetir: evita lo que salió en las dos semanas anteriores (las mismas que viste) */
     if (ws > ANCLA) { pw = semanaPrevia(add(ws, -7), ctx); pw.usados.concat(pw.usadosAntes).forEach(function (id) { prev[id] = 1; }); }
     function pool(cat, filt) { return RECETAS.filter(function (x) { return x.cat === cat && !no[x.id] && (!filt || filt(x)); }); }
@@ -131,23 +151,33 @@ var L = (function () {
       var fresh = c.filter(function (x) { return !used[x.id] && !prev[x.id] && x.id !== avoid; });
       if (!fresh.length) fresh = c.filter(function (x) { return !used[x.id] && x.id !== avoid; });
       if (!fresh.length) fresh = c.filter(function (x) { return x.id !== avoid; }); if (!fresh.length) fresh = c;
+      if (NUEVO && dAct !== null && cat !== "desayuno") {   // que no se repita lo parecido en días cercanos
+        // antes que acercar platos parecidos, mejor repetir uno de hace dos semanas
+        var f0 = c.filter(function (x) { return !used[x.id] && !prev[x.id] && x.id !== avoid; }), f1 = c.filter(function (x) { return !used[x.id] && x.id !== avoid; });
+        var hecho = false;
+        for (var hg = 0; hg <= 2 && !hecho; hg++) [f0, f1].forEach(function (set) {
+          if (hecho) return; var ff = set.filter(function (x) { return famOk(x, dAct, hg); }); if (ff.length) { fresh = ff; hecho = true; }
+        });
+      }
       var tot = 0; fresh.forEach(function (x) { tot += fav[x.id] ? 3 : 1; });
       var v = r() * tot, ch = fresh[0];
       for (var i = 0; i < fresh.length; i++) { v -= fav[fresh[i].id] ? 3 : 1; if (v <= 0) { ch = fresh[i]; break; } }
-      used[ch.id] = 1; count[ch.id] = (count[ch.id] || 0) + 1; if (ch.grupo) gcount[ch.grupo] = (gcount[ch.grupo] || 0) + 1; return ch.id;
+      used[ch.id] = 1; count[ch.id] = (count[ch.id] || 0) + 1; if (ch.grupo) gcount[ch.grupo] = (gcount[ch.grupo] || 0) + 1;
+      marcaFam(ch.id, dAct); return ch.id;
     }
     var b1 = pick("comida", function (x) { return x.batch; });
-    var b2 = pick("comida", function (x) { return x.batch && x.id !== b1 && (!x.fam || x.fam !== RX[b1].fam); }, b1);
+    var b2 = pick("comida", function (x) { return x.batch && x.id !== b1 && (!x.fam || x.fam !== RX[b1].fam) && (!NUEVO || famsDe(x.id).every(function (f) { return famsDe(b1).indexOf(f) < 0; })); }, b1);
     /* lunes b1, martes b2, miércoles algo rápido del día, jueves b1, viernes b2 (estos dos, del congelador) */
     var PLAN_COMIDA = [b1, b2, null, b1, b2];
+    PLAN_COMIDA.forEach(function (id, d) { marcaFam(id, d); });
     var comidaDia = function (d) { return d < 5 && PLAN_COMIDA[d] ? PLAN_COMIDA[d] : pick("comida", function (x) { return !x.batch; }); };
-    var crema = no["cf-crema"] ? null : "cf-crema";
+    var crema = no["cf-crema"] || NUEVO ? null : "cf-crema";
     var run = ctx.runHora || "16:30";
     var dias = [];
     for (var d = 0; d < 7; d++) {
       var date = add(ws, d), tipo = tipoDia(date, ctx), S = [];
-      var flip = ctx.flip && ctx.flip[date];
-      var slot = function (k, hora, cat, rid, extra) { var o = { k: k, hora: hora, cat: cat, rid: rid || (cat ? pick(cat) : null) }; for (var e in extra || {}) o[e] = extra[e]; S.push(o); };
+      var flip = ctx.flip && ctx.flip[date]; dAct = d;
+      var slot = function (k, hora, cat, rid, extra) { var o = { k: k, hora: hora, cat: cat, rid: rid || (cat ? pick(cat) : null) }; for (var e in extra || {}) o[e] = extra[e]; marcaFam(o.rid, d); S.push(o); };
       var info = function (txt, hora, tono) { S.push({ info: txt, hora: hora, tono: tono }); };
       if (tipo === "gym") {
         slot("desayuno", "7:30", "desayuno", pick("desayuno", function (x) { return !x.finde && x.t <= 8; }), { rapido: true });
@@ -164,8 +194,12 @@ var L = (function () {
         info("Carrera (o descansa: el flag ya es cardio)", run, "run");
         slot("merienda", "17:00", "preflag", null, { nota: "No te la saltes: durante el flag solo puedes beber agua." });
         info("Flag, hasta las 21:00", "19:00", "flag");
-        slot("postflag", "21:15", "postflag");
-        slot("cena", "23:00", "cenaflag", d === 1 && crema ? crema : pick("cenaflag", function (x) { return x.id !== "cf-crema"; }), { nota: "Cena ligera: te acuestas a las 23:30." });
+        if (NUEVO) {   // sin batido al salir: la cena lleva también esa parte, y es rápida de hacer
+          slot("cena", "22:30", "cena", pick("cena", function (x) { return x.t <= 20; }), { rapida: true, nota: "Cena completa y rápida (20 minutos como mucho): como no tomas nada al salir del flag, aquí va también esa parte." });
+        } else {
+          slot("postflag", "21:15", "postflag");
+          slot("cena", "23:00", "cenaflag", d === 1 && crema ? crema : pick("cenaflag", function (x) { return x.id !== "cf-crema"; }), { nota: "Cena ligera: te acuestas a las 23:30." });
+        }
       } else if (tipo === "partido") {
         var H = (ctx.partidos[date] && ctx.partidos[date].hora) || "10:00", h = hm(H);
         if (h < hm("13:00")) {
@@ -196,7 +230,7 @@ var L = (function () {
         if (!s.k) return; var key = date + "|" + s.k;
         if (cambios[key] && RX[cambios[key]]) { s.rid = cambios[key]; s.cambiado = true; }
         if (s.cat && s.cat !== "partido") {
-          var alts = pool(s.cat, s.rapido ? function (x) { return !x.finde && x.t <= 8; } : null).map(function (x) { return x.id; }).filter(function (id) { return id !== s.rid; });
+          var alts = pool(s.cat, s.rapido ? function (x) { return !x.finde && x.t <= 8; } : s.rapida ? function (x) { return x.t <= 20; } : null).map(function (x) { return x.id; }).filter(function (id) { return id !== s.rid; });
           var rr = rng(hash(key)); alts.sort(function () { return rr() - 0.5; });
           s.alts = alts.slice(0, 3);
         }
@@ -204,11 +238,12 @@ var L = (function () {
       var panDia = 0; S.forEach(function (s) { if (s.rid && (s.k === "desayuno" || s.k === "bocata")) panDia += panDe(s.rid); });
       S.forEach(function (s) {
         if (!s.rid || s.cat === "partido" || s.libre) return;
-        if (s.k === "comida" || (s.k === "cena" && s.cat === "cena" && panDia < 100)) { var v = panVar(s.rid); if (v) { if (ctx.sinPan && ctx.sinPan[date + "|" + s.k]) { s.rid = sinPanVar(v); s.sinPan = true; } else s.rid = v; } }
+        if (s.k === "comida" || (s.k === "cena" && s.cat === "cena" && (panDia < 100 || s.rapida))) { var v = panVar(s.rid); if (v) { if (ctx.sinPan && ctx.sinPan[date + "|" + s.k]) { s.rid = sinPanVar(v); s.sinPan = true; } else s.rid = v; } }
         if ((s.k === "comida" || s.k === "cena") && !RX[s.rid].conPan && !s.sinPan && ctx.conPan && ctx.conPan[date + "|" + s.k]) { var cv = conPanVar(s.rid); if (cv) { s.rid = cv; s.panPuesto = true; } }
       });
       dias.push({ date: date, tipo: tipo, slots: S, flip: !!flip });
     }
+    dAct = null;
     var bc = {};
     dias.slice(0, 5).forEach(function (dd) { dd.slots.forEach(function (s) { if (s.rid && RX[s.rid] && RX[s.rid].batch) bc[s.rid] = (bc[s.rid] || 0) + 1; }); });
     var batch = Object.keys(bc).map(function (id) { return { rid: id, n: bc[id] }; });
@@ -222,14 +257,21 @@ var L = (function () {
     var t = r.p.map(function (p) { return p[0]; }).join(" \n ").toLowerCase();
     return ESPECIAS.filter(function (e) { return e[3].test(t); });
   }
+  var COMIDAN = { desayuno: "desayuno", bocata: "media mañana", comida: "comida", merienda: "merienda", postflag: "al salir del flag", cena: "cena", mochila: "partido" };
+  function paraTxt(usos) {   // "viernes (merienda)" · "lunes y jueves (comida)" · "en 9 comidas"
+    if (usos.length > 4) return "en " + usos.length + " comidas de la semana";
+    var por = {}, orden = [];
+    usos.forEach(function (u) { var k = COMIDAN[u.k] || u.k; if (!por[k]) { por[k] = []; orden.push(k); } if (por[k].indexOf(u.dia) < 0) por[k].push(u.dia); });
+    return orden.map(function (k) { var ds = por[k]; return (ds.length > 1 ? ds.slice(0, -1).join(", ") + " y " + ds[ds.length - 1] : ds[0]) + " (" + k + ")"; }).join(" · ");
+  }
   function compra(week) {
-    var tot = {}, esp = {};
+    var tot = {}, esp = {}, usos = {};
     week.dias.forEach(function (d) { d.slots.forEach(function (s) {
       if (!s.rid || s.libre) return; var r = RX[s.rid]; if (!r) return;
-      r.i.forEach(function (it) { tot[it[0]] = (tot[it[0]] || 0) + it[1]; });
+      r.i.forEach(function (it) { tot[it[0]] = (tot[it[0]] || 0) + it[1]; (usos[it[0]] = usos[it[0]] || []).push({ dia: DIAS[wday(d.date)], k: s.k }); });
       especias(r).forEach(function (e) { (esp[e[0]] = esp[e[0]] || {})[r.base || s.rid] = 1; });
     }); });
-    var items = Object.keys(tot).map(function (k) { var g = ING[k]; return { key: k, q: tot[k], txt: compraTxt(k, tot[k]), nombre: g[0], cat: g[6], aho: g[7], mer: g[8] }; });
+    var items = Object.keys(tot).map(function (k) { var g = ING[k]; return { key: k, q: tot[k], txt: compraTxt(k, tot[k]), nombre: g[0], cat: g[6], aho: g[7], mer: g[8], para: paraTxt(usos[k]) }; });
     if (typeof ESPECIAS !== "undefined") ESPECIAS.forEach(function (e) {
       if (!esp[e[0]]) return; var n = Object.keys(esp[e[0]]).length;
       items.push({ key: e[0], q: n, txt: "en " + n + (n === 1 ? " receta" : " recetas"), nombre: e[1], cat: "especias", aho: e[4], mer: e[5] });

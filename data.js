@@ -142,6 +142,28 @@ var ESPECIAS = [
   ["e_vinagre", "Vinagre de vino", "vinagre", /vinagre(?! de módena| de modena| balsámico| balsamico)/, "Vinagre de vino", "Vinagre de vino Hacendado"]
 ];
 
+/* Familias de platos parecidos: el menú (desde la semana del 21 de diciembre) no las pone en días seguidos.
+   Las de crema, wrap, ensalada, empanado, huevo, legumbre, ñoquis, sándwich, puré y gazpacho, con 2 días de separación;
+   pasta y arroz, solo que no caigan en días seguidos. El desayuno no cuenta. */
+var FAMILIAS = (function () {
+  var F = {
+    crema: ["c-pc-filete", "c-pc-pollo", "c-pc-lomo", "c-pc-macarrones", "c-pc-lomotomate", "ce-cremacalabacin", "ce-cremacalabaza", "cf-crema", "cf-francesa", "cf-tortillafuet", "cf-pure", "l-crema", "l-cremacalabacin"],
+    gazpacho: ["c-gazpacho", "l-gazpacho"],
+    wrap: ["b-wrap", "ce-wrap", "ce-tacos", "ce-quesadilla", "ce-pizza", "ce-kebab", "cf-wrappavo"],
+    ensalada: ["c-ensaladapasta", "c-ensaladagarbanzos", "ce-cesar", "ce-ensaladapollo", "ce-ensaladilla"],
+    empanado: ["c-empanados", "ce-cesar", "ce-pollocrujiente", "ce-sanjacobo", "ce-lomoempanado", "b-empanado"],
+    huevo: ["ce-tortilla", "ce-huevosrotos", "cf-shakshuka", "cf-francesa", "cf-revuelto", "cf-tortillafuet", "l-francesa", "ce-cremacalabacin", "b-tortilla", "ce-noquis"],
+    legumbre: ["c-lentejas", "c-garbanzos", "c-lentejascasa", "c-alubias", "c-cocido", "c-ensaladagarbanzos"],
+    noquis: ["c-noquispollo", "c-noquisespinacas", "c-noquisbolo", "c-noquispesto", "ce-noquis"],
+    sandwich: ["ce-sandwich", "l-sandwich", "cf-tostas", "ce-burger"],
+    pure: ["ce-pure", "c-filetepure"],
+    pasta: ["c-pastacrema", "c-macarrones", "c-carbonara", "c-macpollo", "c-salchichas", "c-ensaladapasta", "c-fideos", "c-pastafuet", "c-macchorizo", "c-pc-macarrones", "ce-ajillo", "c-lasana", "c-lasanapollo"],
+    arroz: ["c-tikka", "c-tresdelicias", "c-burrito", "c-arrozpollo", "c-teriyaki", "c-albondigas", "c-paella", "c-polloarroz", "c-pc-filete", "c-pc-lomo", "c-pc-lomotomate", "ce-wok", "p-recupera"]
+  }, out = {};
+  Object.keys(F).forEach(function (f) { F[f].forEach(function (id) { (out[id] = out[id] || []).push(f); }); });
+  return out;
+})();
+
 /* Al volver de la compra: dónde se guarda cada fruta y verdura */
 var GUARDAR = {
   platano: "Fuera de la nevera y separados de otras frutas, que las hacen madurar antes.",

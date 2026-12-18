@@ -410,7 +410,7 @@ V.compra = () => {
     h += `<div class="card"><h3>${esc(nombre)}</h3>${c === "despensa" ? `<p class="mut small" style="margin:0 0 4px">Doy por hecho que lo tienes. Desmárcalo si se te ha acabado.</p>` : c === "especias" ? `<p class="mut small" style="margin:0 0 4px">Las que usan las recetas de esta semana. Doy por hecho que las tienes: desmarca las que se te hayan acabado y saldrán en el WhatsApp.</p>` : ""}`;
     its.forEach(i => {
       const have = L.enCasa(c) ? !falta[i.key] : !!tengo[i.key];
-      h += `<label class="buy${have ? " done" : ""}"><input type="checkbox" data-ck="${i.key}" data-desp="${L.enCasa(c) ? 1 : 0}"${have ? " checked" : ""} aria-label="Ya tengo ${esc(i.nombre)}"><div><div class="row" style="justify-content:space-between;gap:6px"><span class="p1">${esc(i.aho)}</span><span class="q">${esc(i.txt)}</span></div><div class="mut tiny">Mercadona: ${esc(i.mer)}</div></div></label>`;
+      h += `<label class="buy${have ? " done" : ""}"><input type="checkbox" data-ck="${i.key}" data-desp="${L.enCasa(c) ? 1 : 0}"${have ? " checked" : ""} aria-label="Ya tengo ${esc(i.nombre)}"><div><div class="row" style="justify-content:space-between;gap:6px"><span class="p1">${esc(i.aho)}</span><span class="q">${esc(i.txt)}</span></div>${i.para && i.cat !== "despensa" ? `<div class="tiny" style="margin-top:2px">Para: ${esc(i.para)}</div>` : ""}<div class="mut tiny">Mercadona: ${esc(i.mer)}</div></div></label>`;
     });
     h += `</div>`;
   });
